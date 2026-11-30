@@ -7,9 +7,10 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
-    // Default emulator loopback to host machine backend (CMS-Inter API)
-    // For physical device testing, replace with local machine IP (e.g. 192.168.x.x)
-    private const val BASE_URL = "http://10.0.2.2:5000/"
+    // Connects to CMS-Inter Backend (CollegeManagement.API) running on port 5167
+    // - For Android Emulator: http://10.0.2.2:5167/
+    // - For Physical Device on Wi-Fi: http://<HOST_IP>:5167/
+    private const val BASE_URL = "http://10.0.2.2:5167/"
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BODY
