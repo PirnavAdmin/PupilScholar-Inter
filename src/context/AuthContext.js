@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { storage } from '../services/storage';
-import { authApi } from '../services/api';
+import { authApi, normalizeUserRole } from '../services/api';
 
 const AuthContext = createContext({
   user: null,
@@ -23,7 +23,10 @@ export function AuthProvider({ children }) {
         const storedUser = await storage.getUser();
         if (storedToken && storedUser) {
           setToken(storedToken);
-          setUser(storedUser);
+          setUser({
+            ...storedUser,
+            role: normalizeUserRole(storedUser.role),
+          });
         }
       } catch (e) {
         console.error('Failed to load initial auth state:', e);
@@ -35,30 +38,32 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async ({ role, identifier, password }) => {
-    setIsLoading(true);
     try {
       const data = await authApi.login({ role, identifier, password });
       if (data && data.token) {
+        const normalizedUser = {
+          ...data.user,
+          role: normalizeUserRole(data.user?.role, role),
+        };
         await storage.saveToken(data.token);
-        await storage.saveUser(data.user);
+        await storage.saveUser(normalizedUser);
         setToken(data.token);
-        setUser(data.user);
-        return data;
+        setUser(normalizedUser);
+        return { ...data, user: normalizedUser };
       }
-      throw new Error(data.message || 'Authentication failed');
-    } finally {
-      setIsLoading(false);
+      throw new Error(data?.message || 'Authentication failed');
+    } catch (error) {
+      throw error;
     }
   };
 
   const logout = async () => {
-    setIsLoading(true);
     try {
       await storage.clearSession();
       setToken(null);
       setUser(null);
-    } finally {
-      setIsLoading(false);
+    } catch (error) {
+      console.error('Failed to log out cleanly:', error);
     }
   };
 

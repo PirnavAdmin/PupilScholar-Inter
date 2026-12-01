@@ -1,88 +1,80 @@
 # PupilScholar-Inter (React Native Mobile App)
 
-PupilScholar-Inter is a modern College & Intermediate Student Management System (CMS) mobile application built with **React Native & Expo** using **Feature-Based Architecture**.
+PupilScholar-Inter is a modern College & Intermediate Student Management System (CMS) mobile application built with **React Native & Expo** using **Feature-Based Architecture**, integrated with the `CMS-Inter` `.NET 8` backend (`CollegeManagement.API`).
 
 ---
 
 ## 🏗 Feature-Based Architecture
 
-The codebase organizes logic around business domains rather than file types:
+Each portal and business domain is isolated under `src/features/` so teammates can work independently without merge conflicts:
 
 ```
 src/
-├── components/          # Reusable shared UI elements
-│   ├── Card.jsx         # Flexible card (elevated, outlined, flat)
-│   ├── Button.jsx       # Reusable button (primary, secondary, success #28a745, outline, danger)
-│   ├── Input.jsx        # TextInput with focus states, password visibility toggle & error feedback
-│   └── Badge.jsx        # Status pill indicators (success, warning, info, danger)
-├── features/            # Feature modules isolated by domain
-│   ├── auth/            # Authentication & Login with role selector (Student/Faculty/Admin)
-│   │   └── screens/LoginScreen.jsx
-│   ├── home/            # Dashboard hero, quick cards, today's schedule preview
-│   │   └── screens/HomeScreen.jsx
-│   ├── attendance/      # Attendance gauge and subject-wise breakdown
-│   │   └── screens/AttendanceScreen.jsx
-│   ├── timetable/       # Class timetable with day-of-week switcher
-│   │   └── screens/TimetableScreen.jsx
-│   ├── exams/           # Internal marks, grades, and college rankings
-│   │   └── screens/ExamsScreen.jsx
-│   ├── fees/            # Fee ledger, balance status, and receipt history
-│   │   └── screens/FeesScreen.jsx
-│   ├── notices/         # Campus circulars & alerts (Academic, Events, Urgent)
-│   │   └── screens/NoticesScreen.jsx
-│   └── profile/         # Student particulars, guardian info, and sign out
-│       └── screens/ProfileScreen.jsx
-├── navigation/          # Unified navigation layer
-│   ├── AppNavigator.jsx       # Single root NavigationContainer
-│   ├── StackNavigator.jsx     # Root stack (Login <-> Main App)
-│   ├── DrawerNavigator.jsx    # Side drawer for all college modules
-│   └── BottomTabNavigator.jsx # Bottom tabs (Home, Attendance, Timetable, Profile) with #28a745
-├── services/            # API & local storage layer
-│   ├── api.js           # Axios instance with interceptors (JWT header attachment & 401 handling)
-│   └── storage.js       # AsyncStorage helpers for JWT tokens and user profile
+├── components/                  # Shared UI primitives (Card, Button, Input, Badge)
 ├── context/
-│   └── AuthContext.js   # Global auth state provider (user, token, login, logout)
+│   └── AuthContext.js           # Global auth state (JWT + role-based routing)
+├── features/
+│   ├── auth/                    # LoginScreen with 4-portal role selector
+│   ├── home/                    # Student/Faculty dashboard (teammates)
+│   ├── attendance/              # Student/Faculty attendance (teammates)
+│   ├── timetable/               # Class timetable (teammates)
+│   ├── exams/                   # Exams & marks (teammates)
+│   ├── fees/                    # Fee status & receipts (teammates)
+│   ├── notices/                 # Campus notices (teammates)
+│   ├── profile/                 # Student/Faculty profile (teammates)
+│   ├── driver/                  # Driver Portal
+│   │   ├── components/          # DutyCheckInCard, ActiveTripBanner, StudentBoardingRow
+│   │   ├── screens/             # Home, Trips, Route, Boarding, GPS, Attendance, Leave, Notifications, Profile
+│   │   └── services/driverApi.js
+│   └── transport-manager/       # Transport Manager Portal
+│       ├── components/          # KpiStatCard, VehicleFormModal, TripStatusCard
+│       ├── screens/             # Dashboard, Fleet & Maintenance, Drivers & Attendants, Routes, Assignments, Ops/GPS, Reports, Profile
+│       └── services/transportManagerApi.js
+├── navigation/
+│   ├── AppNavigator.jsx         # Single root NavigationContainer
+│   ├── StackNavigator.jsx       # Role-branched root stack (Student/Faculty, Transport Manager, Driver)
+│   ├── DrawerNavigator.jsx      # Student/Faculty drawer + tabs
+│   ├── TransportManagerNavigator.jsx
+│   └── DriverNavigator.jsx
+├── services/
+│   ├── api.js                   # Shared Axios instance + JWT interceptor + Auth/Student/Faculty APIs
+│   └── storage.js               # AsyncStorage wrapper for JWT & user session
 └── utils/
-    └── theme.js         # Design tokens: colors (including web team #28a745), typography, spacing
+    └── theme.js                 # Design tokens (#1E3A8A Navy + #28a745 Green)
 ```
 
 ---
 
-## 🚀 4-Step Implementation Roadmap
+## 🚌 Transport Manager & Driver Portals
 
-1. **Cards & Buttons**:
-   - `Card.jsx` with customizable elevation, variants, and touch feedback.
-   - `Button.jsx` supporting variants (`#28a745` success green, navy primary, outline), loading indicators, and icons.
-   - `Badge.jsx` for status markers (Present, Absent, Paid, Pending).
+### 1. Transport Manager (`TRANSPORT_MANAGER`)
+- **Overview Dashboard**: Fleet KPIs (vehicles, drivers, routes, enrolled students), quick shortcuts, and active trips.
+- **Fleet & Maintenance**: Searchable vehicles list, Add/Edit vehicle modal, and maintenance service logs.
+- **Drivers & Attendants**: Driver & bus attendant directories with license info and new driver registration.
+- **Routes & Stops**: Corridor overview with distance, stops count, and route creation.
+- **Assignments**: Vehicle-to-route and student-to-stop assignment management.
+- **Operations & GPS**: Daily trip scheduling and live vehicle telemetry feed.
+- **Reports**: Seat occupancy, monthly operating cost, trip performance, and maintenance summaries.
 
-2. **TextInput Fields & Forms**:
-   - `Input.jsx` with live validation, password toggle, leading icons, and active border feedback.
-   - `LoginScreen.jsx` supporting Student, Faculty, and Admin roles.
-
-3. **Unified Navigation (Stack + Drawer + Bottom Tab)**:
-   - **Zero Nested NavigationContainer Warnings**: Single container in `AppNavigator.jsx`.
-   - **Zero Nested Header Conflicts**: Stack sets `headerShown: false` for the Drawer, allowing a clean, unified top bar.
-   - Bottom Tab active icons styled with the web team's green `#28a745`.
-
-4. **API Integration (Axios, GET, POST, PUT, JWT)**:
-   - Configured Axios client pointing to `CMS-Inter` backend API (port `5167`).
-   - Request interceptors automatically inject `Authorization: Bearer <token>`.
-   - Complete endpoints for Auth (`POST`), Attendance (`GET`/`POST`), Timetable (`GET`), Exams (`GET`/`PUT`), Fees (`GET`), and Notices (`GET`).
+### 2. Bus Driver (`DRIVER`)
+- **Driver Home & Duty Punch**: Daily Check-In / Check-Out card, unread alerts indicator, and active trip banner.
+- **Trips (Start / End)**: Scheduled trips list with optional odometer input and Start/End trip controls.
+- **Assigned Route**: Ordered pickup/drop stops timeline with scheduled times and student counts.
+- **Student Boarding**: Searchable boarding roster with per-student (`Boarded` / `Absent`) and bulk `Mark All Boarded` actions.
+- **Live GPS Broadcast**: Manual coordinate ping and 10-second auto-broadcast toggle.
+- **Attendance & Leave**: Shift punch history, regularization request modal, and Leave Application + history.
 
 ---
 
 ## 💻 Running the App
 
-### 1. Install Dependencies
 ```bash
+# 1. Install dependencies
 npm install
-```
 
-### 2. Start Expo Development Server
-```bash
+# 2. Start Expo development server (clearing cache)
 npx expo start -c
 ```
 
-### 3. Open on Device or Emulator
-- **Android Emulator**: Press `a` in the terminal.
-- **Physical Device**: Scan the QR code using the **Expo Go** app on your phone.
+- Press **`a`** to launch in Android Emulator, or scan the QR code with **Expo Go**.
+- Backend connection targets `http://10.0.2.2:5167/api/` by default (with automatic offline mock fallback if the local `.NET 8` API is stopped).

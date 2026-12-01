@@ -23,6 +23,7 @@ function MainAppContent() {
       <StatusBar style="light" backgroundColor={colors.primary} />
       <AppNavigator
         isAuthenticated={!!user}
+        userRole={user?.role}
         onLogin={login}
         onLogout={logout}
       />

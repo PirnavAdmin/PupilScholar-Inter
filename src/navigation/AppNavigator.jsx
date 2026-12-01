@@ -7,11 +7,17 @@ import StackNavigator from './StackNavigator';
  * ONLY ONE NavigationContainer exists at the root of the application,
  * preventing any nested NavigationContainer warnings or errors.
  */
-export default function AppNavigator({ isAuthenticated, onLogin, onLogout }) {
+export default function AppNavigator({
+  isAuthenticated,
+  userRole,
+  onLogin,
+  onLogout,
+}) {
   return (
     <NavigationContainer>
       <StackNavigator
         isAuthenticated={isAuthenticated}
+        userRole={userRole}
         onLogin={onLogin}
         onLogout={onLogout}
       />

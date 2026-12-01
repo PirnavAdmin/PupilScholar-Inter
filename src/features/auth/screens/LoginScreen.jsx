@@ -15,21 +15,53 @@ import Button from '../../../components/Button';
 import Input from '../../../components/Input';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
+const ROLES = [
+  {
+    key: 'STUDENT',
+    label: 'Student',
+    icon: 'school-outline',
+    idLabel: 'Roll Number / Email',
+    placeholder: 'e.g. 24021001',
+  },
+  {
+    key: 'FACULTY',
+    label: 'Teaching Staff',
+    icon: 'people-outline',
+    idLabel: 'Faculty ID / Email',
+    placeholder: 'e.g. FAC-102',
+  },
+  {
+    key: 'TRANSPORT_MANAGER',
+    label: 'Transport Mgr',
+    icon: 'git-network-outline',
+    idLabel: 'Manager ID / Email',
+    placeholder: 'e.g. TM-201',
+  },
+  {
+    key: 'DRIVER',
+    label: 'Bus Driver',
+    icon: 'bus-outline',
+    idLabel: 'Driver ID / Mobile',
+    placeholder: 'e.g. DRV-101',
+  },
+];
+
 /**
  * Login Screen
  * Features:
- * - Role selection tabs (Student / Faculty / Admin)
- * - TextInput for ID and Password with validation
- * - Authentication state handling
+ * - Role selection grid (Student, Teaching Staff, Transport Manager, Driver)
+ * - TextInput for ID/Email/Mobile and Password with validation
+ * - Authentication state handling via AuthContext
  */
 export default function LoginScreen({ navigation, onLogin }) {
-  const [role, setRole] = useState('STUDENT'); // 'STUDENT' | 'FACULTY' | 'ADMIN'
+  const [role, setRole] = useState('TRANSPORT_MANAGER');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
-  // Clear errors when role changes
+  const selectedRoleConfig = ROLES.find((r) => r.key === role) || ROLES[0];
+
   useEffect(() => {
     setErrors({});
   }, [role]);
@@ -37,8 +69,7 @@ export default function LoginScreen({ navigation, onLogin }) {
   const validate = () => {
     const newErrors = {};
     if (!identifier.trim()) {
-      newErrors.identifier =
-        role === 'STUDENT' ? 'Roll Number is required' : 'Faculty / Staff ID is required';
+      newErrors.identifier = `${selectedRoleConfig.label} ID or email is required`;
     }
     if (!password) {
       newErrors.password = 'Password is required';
@@ -57,13 +88,21 @@ export default function LoginScreen({ navigation, onLogin }) {
       if (onLogin) {
         await onLogin({ role, identifier, password });
       } else {
-        // Fallback direct navigation
-        navigation.replace('MainDrawer', {
-          user: { role, identifier, name: 'Ponnapula Naveen' },
+        const targetDrawer =
+          role === 'DRIVER'
+            ? 'DriverDrawer'
+            : role === 'TRANSPORT_MANAGER'
+            ? 'TransportManagerDrawer'
+            : 'MainDrawer';
+        navigation.replace(targetDrawer, {
+          user: { role, identifier, name: selectedRoleConfig.label },
         });
       }
     } catch (error) {
-      Alert.alert('Login Failed', error.message || 'Invalid credentials. Please try again.');
+      Alert.alert(
+        'Login Failed',
+        error.message || 'Invalid credentials. Please try again.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -84,46 +123,62 @@ export default function LoginScreen({ navigation, onLogin }) {
             <Ionicons name="school" size={44} color={colors.white} />
           </View>
           <Text style={styles.title}>PupilScholar-Inter</Text>
-          <Text style={styles.subtitle}>Intermediate College Management System</Text>
+          <Text style={styles.subtitle}>
+            College & Fleet Management System
+          </Text>
         </View>
 
         {/* Main Card with Form */}
         <Card style={styles.formCard} padding={spacing.lg}>
-          {/* Role Selection Tabs */}
-          <View style={styles.roleTabsContainer}>
-            {['STUDENT', 'FACULTY', 'ADMIN'].map((item) => (
-              <TouchableOpacity
-                key={item}
-                onPress={() => setRole(item)}
-                style={[
-                  styles.roleTab,
-                  role === item && styles.roleTabActive,
-                ]}
-              >
-                <Text
+          <Text style={styles.roleHeading}>Select Portal</Text>
+
+          {/* 2x2 Role Selector Grid */}
+          <View style={styles.roleGrid}>
+            {ROLES.map((item) => {
+              const isSelected = role === item.key;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  onPress={() => setRole(item.key)}
+                  activeOpacity={0.8}
                   style={[
-                    styles.roleTabText,
-                    role === item && styles.roleTabTextActive,
+                    styles.roleCard,
+                    isSelected && styles.roleCardActive,
                   ]}
                 >
-                  {item.charAt(0) + item.slice(1).toLowerCase()}
-                </Text>
-              </TouchableOpacity>
-            ))}
+                  <Ionicons
+                    name={item.icon}
+                    size={20}
+                    color={isSelected ? colors.white : colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.roleCardText,
+                      isSelected && styles.roleCardTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Input Fields */}
           <Input
-            label={role === 'STUDENT' ? 'Roll / Hall Ticket Number' : 'Employee ID'}
-            placeholder={role === 'STUDENT' ? 'e.g. 24021001' : 'e.g. FAC-102'}
+            label={selectedRoleConfig.idLabel}
+            placeholder={selectedRoleConfig.placeholder}
             value={identifier}
             onChangeText={(text) => {
               setIdentifier(text);
-              if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: null }));
+              if (errors.identifier) {
+                setErrors((prev) => ({ ...prev, identifier: null }));
+              }
             }}
             icon="person-outline"
             error={errors.identifier}
-            autoCapitalize="characters"
+            autoCapitalize="none"
           />
 
           <Input
@@ -132,7 +187,9 @@ export default function LoginScreen({ navigation, onLogin }) {
             value={password}
             onChangeText={(text) => {
               setPassword(text);
-              if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
+              if (errors.password) {
+                setErrors((prev) => ({ ...prev, password: null }));
+              }
             }}
             isPassword
             icon="lock-closed-outline"
@@ -141,14 +198,19 @@ export default function LoginScreen({ navigation, onLogin }) {
 
           <TouchableOpacity
             style={styles.forgotPassword}
-            onPress={() => Alert.alert('Password Reset', 'Please contact your college administrator to reset your password.')}
+            onPress={() =>
+              Alert.alert(
+                'Password Reset',
+                'Please contact your college or transport administrator to reset your password.'
+              )
+            }
           >
             <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
           </TouchableOpacity>
 
           {/* Submit Button */}
           <Button
-            title="Sign In"
+            title={`Sign In as ${selectedRoleConfig.label}`}
             onPress={handleLogin}
             loading={isLoading}
             variant="primary"
@@ -159,7 +221,9 @@ export default function LoginScreen({ navigation, onLogin }) {
 
         {/* Footer Note */}
         <View style={styles.footerContainer}>
-          <Text style={styles.footerText}>PupilScholar Cloud • Secure Campus Network</Text>
+          <Text style={styles.footerText}>
+            PupilScholar Cloud • Secure Campus Network
+          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -202,28 +266,44 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
   },
-  roleTabsContainer: {
+  roleHeading: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: spacing.xs + 2,
+  },
+  roleGrid: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    padding: 4,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
     marginBottom: spacing.md,
+    gap: spacing.xs + 2,
   },
-  roleTab: {
-    flex: 1,
-    paddingVertical: spacing.sm,
+  roleCard: {
+    width: '48.5%',
+    flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: borderRadius.sm,
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
-  roleTabActive: {
+  roleCardActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  roleTabText: {
+  roleCardText: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: colors.text,
   },
-  roleTabTextActive: {
+  roleCardTextActive: {
     color: colors.white,
   },
   forgotPassword: {
