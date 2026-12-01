@@ -1,75 +1,90 @@
 import apiClient, { unwrapApiData } from '../../../services/api';
 
-// In-memory mock fallback state when local CMS-Inter backend is offline
+// In-memory mock fallback state aligned with CMS-Inter Driver Portal
 const mockDriverState = {
   attendanceToday: {
     checkedIn: false,
     checkInTime: null,
     checkOutTime: null,
-    shift: 'Morning & Evening (06:30 AM - 05:30 PM)',
+    shift: 'Morning (07:35 AM - 05:30 PM)',
     status: 'Not Punched In',
   },
   trips: [
     {
       id: 'TRIP-MORN-01',
-      tripName: 'Morning College Pickup',
-      routeCode: 'R-04',
-      routeName: 'Miyapur - Kukatpally - Campus',
-      vehicleNumber: 'AP-29-TB-4412',
-      scheduledTime: '06:45 AM - 08:15 AM',
+      tripName: 'Morning Pickup Operation',
+      type: 'MORNING',
+      routeCode: 'HABSIGUDA-1',
+      routeName: '32 Habsiguda',
+      vehicleNumber: 'AP39AU2653',
+      scheduledTime: '07:35 AM - 08:50 AM',
+      startTimeLabel: '07:35 AM',
+      stopsCount: 4,
       status: 'SCHEDULED', // SCHEDULED | IN_PROGRESS | COMPLETED
-      studentsCount: 38,
+      studentsCount: 12,
       startOdometer: 48210,
       endOdometer: null,
     },
     {
       id: 'TRIP-EVE-02',
-      tripName: 'Evening Return Drop',
-      routeCode: 'R-04',
-      routeName: 'Campus - Kukatpally - Miyapur',
-      vehicleNumber: 'AP-29-TB-4412',
-      scheduledTime: '04:15 PM - 05:45 PM',
+      tripName: 'Evening Drop Operation',
+      type: 'EVENING',
+      routeCode: 'HABSIGUDA-1',
+      routeName: '32 Habsiguda',
+      vehicleNumber: 'AP39AU2653',
+      scheduledTime: '04:45 PM - 05:30 PM',
+      startTimeLabel: '04:45 PM',
+      stopsCount: 4,
       status: 'SCHEDULED',
-      studentsCount: 38,
+      studentsCount: 12,
       startOdometer: null,
       endOdometer: null,
     },
   ],
   route: {
-    routeCode: 'R-04',
-    routeName: 'Miyapur X Roads → Pirnav Campus',
-    vehicleNumber: 'AP-29-TB-4412',
-    vehicleModel: 'Ashok Leyland Lynx (42 Seater)',
-    attendantName: 'M. Srinivas',
+    routeCode: 'HABSIGUDA-1',
+    routeName: '32 Habsiguda',
+    vehicleNumber: 'AP39AU2653',
+    vehicleModel: 'Ashok Leyland 45-Seater',
+    attendantName: 'Ramesh K',
     attendantPhone: '+91 98480 11223',
-    totalDistanceKm: 24.5,
+    shift: 'Morning',
+    totalDistanceKm: 23.0,
     stops: [
-      { id: 'S1', order: 1, name: 'Miyapur X Roads', time: '06:45 AM', studentsCount: 10 },
-      { id: 'S2', order: 2, name: 'Hydernagar Bus Stop', time: '07:00 AM', studentsCount: 8 },
-      { id: 'S3', order: 3, name: 'JNTU Kukatpally', time: '07:20 AM', studentsCount: 12 },
-      { id: 'S4', order: 4, name: 'KPHB Phase 3', time: '07:35 AM', studentsCount: 8 },
-      { id: 'S5', order: 5, name: 'Pirnav Junior College Gate', time: '08:10 AM', studentsCount: 0 },
+      { id: 'S1', order: 1, name: 'Tarnaka Metro', landmark: 'Metro Pillar 1042 / St. Ann\'s', time: '07:35 AM', dropTime: '04:35 PM', studentsCount: 4, status: 'Scheduled' },
+      { id: 'S2', order: 2, name: 'Habsiguda Crossroads', landmark: 'Opp. Indian Oil Petrol Pump', time: '07:50 AM', dropTime: '04:20 PM', studentsCount: 4, status: 'Scheduled' },
+      { id: 'S3', order: 3, name: 'Nacharam IDA', landmark: 'Industrial Area Entrance', time: '08:05 AM', dropTime: '04:05 PM', studentsCount: 4, status: 'Scheduled' },
+      { id: 'S4', order: 4, name: 'Campus Main Gate', landmark: 'College Arrival Bay', time: '08:25 AM', dropTime: '03:45 PM', studentsCount: 0, status: 'Scheduled' },
     ],
   },
   students: [
-    { id: 'STU-101', name: 'Ponnapula Naveen', rollNo: '24021001', stopName: 'Miyapur X Roads', status: 'PENDING', parentPhone: '+91 98765 43210' },
-    { id: 'STU-102', name: 'A. Sai Kiran', rollNo: '24021014', stopName: 'Miyapur X Roads', status: 'BOARDED', parentPhone: '+91 98490 22334' },
-    { id: 'STU-103', name: 'K. Meghana', rollNo: '24021027', stopName: 'Hydernagar Bus Stop', status: 'PENDING', parentPhone: '+91 99890 44556' },
-    { id: 'STU-104', name: 'B. Karthikeya', rollNo: '24021039', stopName: 'JNTU Kukatpally', status: 'BOARDED', parentPhone: '+91 97010 55667' },
-    { id: 'STU-105', name: 'R. Divya Sri', rollNo: '24021045', stopName: 'KPHB Phase 3', status: 'ABSENT', parentPhone: '+91 91234 56789' },
+    { id: 'STU-101', name: 'Ponnapula Naveen', rollNo: '24021001', stopName: 'Tarnaka Metro', status: 'PENDING', parentPhone: '+91 98765 43210' },
+    { id: 'STU-102', name: 'A. Sai Kiran', rollNo: '24021014', stopName: 'Tarnaka Metro', status: 'PENDING', parentPhone: '+91 98490 22334' },
+    { id: 'STU-103', name: 'K. Meghana', rollNo: '24021027', stopName: 'Tarnaka Metro', status: 'PENDING', parentPhone: '+91 99890 44556' },
+    { id: 'STU-104', name: 'B. Karthikeya', rollNo: '24021039', stopName: 'Tarnaka Metro', status: 'PENDING', parentPhone: '+91 97010 55667' },
+    { id: 'STU-105', name: 'R. Divya Sri', rollNo: '24021045', stopName: 'Habsiguda Crossroads', status: 'PENDING', parentPhone: '+91 91234 56789' },
+    { id: 'STU-106', name: 'M. Pranav', rollNo: '24021052', stopName: 'Habsiguda Crossroads', status: 'PENDING', parentPhone: '+91 98482 33441' },
+    { id: 'STU-107', name: 'S. Ananya', rollNo: '24021061', stopName: 'Habsiguda Crossroads', status: 'PENDING', parentPhone: '+91 98660 77881' },
+    { id: 'STU-108', name: 'V. Charan', rollNo: '24021073', stopName: 'Habsiguda Crossroads', status: 'PENDING', parentPhone: '+91 97055 11229' },
+    { id: 'STU-109', name: 'N. Keerthana', rollNo: '24021084', stopName: 'Nacharam IDA', status: 'PENDING', parentPhone: '+91 99120 88991' },
+    { id: 'STU-110', name: 'T. Rohit', rollNo: '24021091', stopName: 'Nacharam IDA', status: 'PENDING', parentPhone: '+91 98495 66773' },
+    { id: 'STU-111', name: 'G. Sneha', rollNo: '24021096', stopName: 'Nacharam IDA', status: 'PENDING', parentPhone: '+91 91002 33448' },
+    { id: 'STU-112', name: 'D. Akhil', rollNo: '24021104', stopName: 'Nacharam IDA', status: 'PENDING', parentPhone: '+91 99490 55112' },
   ],
   gps: {
-    isBroadcasting: false,
-    latitude: 17.4948,
-    longitude: 78.3996,
+    isBroadcasting: true,
+    statusLabel: 'Online',
+    subtitle: 'Active • Telemetry Synced',
+    latitude: 17.4285,
+    longitude: 78.5322,
     speedKmh: 34,
     lastUpdated: 'Just now',
-    nextStop: 'JNTU Kukatpally',
+    nextStop: 'Tarnaka Metro',
   },
   attendanceHistory: [
-    { id: 'ATT-1', date: '30 Nov 2026', checkIn: '06:32 AM', checkOut: '05:50 PM', status: 'PRESENT', hours: '11h 18m' },
-    { id: 'ATT-2', date: '29 Nov 2026', checkIn: '06:35 AM', checkOut: '05:45 PM', status: 'PRESENT', hours: '11h 10m' },
-    { id: 'ATT-3', date: '28 Nov 2026', checkIn: '06:40 AM', checkOut: '05:40 PM', status: 'PRESENT', hours: '11h 00m' },
+    { id: 'ATT-1', date: '30 Nov 2026', checkIn: '07:15 AM', checkOut: '05:45 PM', status: 'PRESENT', hours: '10h 30m' },
+    { id: 'ATT-2', date: '29 Nov 2026', checkIn: '07:20 AM', checkOut: '05:40 PM', status: 'PRESENT', hours: '10h 20m' },
+    { id: 'ATT-3', date: '28 Nov 2026', checkIn: '07:18 AM', checkOut: '05:35 PM', status: 'PRESENT', hours: '10h 17m' },
     { id: 'ATT-4', date: '27 Nov 2026', checkIn: '--', checkOut: '--', status: 'LEAVE', hours: '0h' },
   ],
   leaves: [
@@ -77,20 +92,75 @@ const mockDriverState = {
     { id: 'LV-202', leaveType: 'Sick Leave', fromDate: '05 Dec 2026', toDate: '05 Dec 2026', reason: 'Routine medical checkup', status: 'PENDING' },
   ],
   notifications: [
-    { id: 'N1', title: 'Route R-04 Morning Pickup Assigned', message: 'Bus AP-29-TB-4412 scheduled at 06:45 AM.', time: '15m ago', isRead: false },
-    { id: 'N2', title: 'New Student Added at KPHB Phase 3', message: 'R. Divya Sri (24021045) added to your stop roster.', time: '2h ago', isRead: false },
-    { id: 'N3', title: 'Pollution Check Due Next Week', message: 'Coordinate with Transport Manager before 08 Dec.', time: '1d ago', isRead: true },
+    { id: 'N1', title: 'Route 32 Habsiguda Assigned', message: 'AP39AU2653 scheduled for Morning Pickup at 07:35 AM.', time: '15m ago', isRead: true },
+  ],
+  payslips: [
+    {
+      payslipId: 'PAY-2026-11',
+      payrollMonth: 11,
+      payrollYear: 2026,
+      basicPay: 18500,
+      hra: 4500,
+      da: 2000,
+      conveyanceAllowance: 1800,
+      medicalAllowance: 1200,
+      otherAllowance: 500,
+      pf: 1800,
+      professionalTax: 200,
+      tds: 0,
+      esi: 350,
+      insuranceOtherDeduction: 150,
+      grossSalary: 28500,
+      totalDeductions: 2500,
+      netSalary: 26000,
+      payslipStatus: 'PAID',
+      generatedAt: '30 Nov 2026',
+    },
+    {
+      payslipId: 'PAY-2026-10',
+      payrollMonth: 10,
+      payrollYear: 2026,
+      basicPay: 18500,
+      hra: 4500,
+      da: 2000,
+      conveyanceAllowance: 1800,
+      medicalAllowance: 1200,
+      otherAllowance: 500,
+      pf: 1800,
+      professionalTax: 200,
+      tds: 0,
+      esi: 350,
+      insuranceOtherDeduction: 150,
+      grossSalary: 28500,
+      totalDeductions: 2500,
+      netSalary: 26000,
+      payslipStatus: 'PAID',
+      generatedAt: '31 Oct 2026',
+    },
+  ],
+  tripReports: [
+    { id: 'LOG-01', date: '30 Nov 2026', tripName: 'Morning Pickup Operation', routeName: '32 Habsiguda', studentsPicked: 12, distanceKm: 23.0, duration: '1h 12m', status: 'Completed' },
+    { id: 'LOG-02', date: '30 Nov 2026', tripName: 'Evening Drop Operation', routeName: '32 Habsiguda', studentsPicked: 12, distanceKm: 23.0, duration: '50m', status: 'Completed' },
+    { id: 'LOG-03', date: '29 Nov 2026', tripName: 'Morning Pickup Operation', routeName: '32 Habsiguda', studentsPicked: 11, distanceKm: 23.0, duration: '1h 24m', status: 'Delayed' },
+  ],
+  holidays: [
+    { id: 'HOL-1', title: 'Christmas Day', startDate: '2026-12-25', endDate: '2026-12-25', category: 'Public Holiday', description: 'College & Transport Closed' },
+    { id: 'HOL-2', title: 'New Year\'s Day', startDate: '2027-01-01', endDate: '2027-01-01', category: 'Campus Holiday', description: 'No regular classes or bus routes' },
+    { id: 'HOL-3', title: 'Sankranti / Pongal Break', startDate: '2027-01-13', endDate: '2027-01-16', category: 'Festival Break', description: 'Mid-term festival vacation' },
   ],
   profile: {
-    id: 'DRV-101',
-    name: 'S. Ramesh Kumar',
+    id: 'MNT0030',
+    name: 'PENETI RAJESH',
     phone: '+91 98481 77889',
-    email: 'driver.ramesh@pupilscholar.edu',
+    email: 'peneti.rajesh@pirnav.edu',
     licenseNumber: 'TS09-2018-0048219',
     licenseExpiry: '14 Aug 2029',
     experienceYears: 9,
-    assignedVehicle: 'AP-29-TB-4412',
-    assignedRoute: 'R-04 (Miyapur - Campus)',
+    assignedVehicle: 'AP39AU2653',
+    vehicleModel: 'Ashok Leyland 45-Seater',
+    assignedRoute: '32 Habsiguda',
+    assignedAttendant: 'Ramesh K',
+    shift: 'Morning',
     gpsAlertsEnabled: true,
     smsNotificationsEnabled: true,
   },
@@ -118,16 +188,29 @@ export const driverApi = {
   getDashboard: () =>
     withFallback(
       () => apiClient.get('v1/transport/driver/dashboard'),
-      () => ({
-        driverName: mockDriverState.profile.name,
-        assignedVehicle: mockDriverState.route.vehicleNumber,
-        routeName: mockDriverState.route.routeName,
-        routeCode: mockDriverState.route.routeCode,
-        totalStudents: mockDriverState.students.length,
-        boardedCount: mockDriverState.students.filter((s) => s.status === 'BOARDED').length,
-        unreadNotifications: mockDriverState.notifications.filter((n) => !n.isRead).length,
-        trips: mockDriverState.trips,
-      })
+      () => {
+        const pickedUpCount = mockDriverState.students.filter((s) => s.status === 'PICKED_UP').length;
+        const pendingCount = Math.max(0, mockDriverState.students.length - pickedUpCount);
+        return {
+          driverId: mockDriverState.profile.id,
+          driverName: mockDriverState.profile.name,
+          assignedVehicle: mockDriverState.route.vehicleNumber,
+          vehicleModel: mockDriverState.route.vehicleModel,
+          routeName: mockDriverState.route.routeName,
+          routeCode: mockDriverState.route.routeCode,
+          distanceKm: mockDriverState.route.totalDistanceKm,
+          attendantName: mockDriverState.route.attendantName,
+          shift: mockDriverState.route.shift,
+          totalStudents: mockDriverState.students.length,
+          pickedUpCount,
+          pendingCount,
+          gpsStatus: mockDriverState.gps.statusLabel,
+          gpsSubtitle: mockDriverState.gps.subtitle,
+          activeAlerts: mockDriverState.notifications.filter((n) => !n.isRead).length,
+          trips: mockDriverState.trips,
+          upcomingStops: mockDriverState.route.stops,
+        };
+      }
     ),
 
   getRoute: () =>
@@ -162,14 +245,14 @@ export const driverApi = {
       () => {
         mockDriverState.trips = mockDriverState.trips.map((t) =>
           t.id === tripId
-            ? { ...t, status: 'COMPLETED', endOdometer: payload.odometer || 48235 }
+            ? { ...t, status: 'COMPLETED', endOdometer: payload.odometer || 48233 }
             : t
         );
         return mockDriverState.trips.find((t) => t.id === tripId);
       }
     ),
 
-  // Student Boarding Attendance (GET, Single POST, Bulk POST)
+  // Student Manifest (GET, Single POST, Bulk POST)
   getStudents: () =>
     withFallback(
       () => apiClient.get('v1/transport/driver/students'),
@@ -199,7 +282,7 @@ export const driverApi = {
       }
     ),
 
-  // GPS Location
+  // Live Navigation / GPS Location
   getCurrentGps: () =>
     withFallback(
       () => apiClient.get('v1/transport/driver/gps/current'),
@@ -214,13 +297,15 @@ export const driverApi = {
           ...mockDriverState.gps,
           ...coords,
           isBroadcasting: true,
+          statusLabel: 'Online',
+          subtitle: 'Active • Telemetry Synced',
           lastUpdated: new Date().toLocaleTimeString(),
         };
         return { ...mockDriverState.gps };
       }
     ),
 
-  // Driver Self Attendance (Check-In / Check-Out / History / Regularization)
+  // Driver Attendance (Check-In / Check-Out / History / Regularization)
   getTodayAttendance: () =>
     withFallback(
       () => apiClient.get('v1/transport/drivers/attendance/today'),
@@ -270,7 +355,7 @@ export const driverApi = {
         mockDriverState.attendanceHistory.unshift({
           id: `REG-${Date.now()}`,
           date: payload.date,
-          checkIn: payload.checkInTime || '06:45 AM',
+          checkIn: payload.checkInTime || '07:35 AM',
           checkOut: payload.checkOutTime || '05:30 PM',
           status: 'REGULARIZATION_PENDING',
           hours: '--',
@@ -279,7 +364,7 @@ export const driverApi = {
       }
     ),
 
-  // Driver Leaves
+  // Leave Management
   getLeaves: () =>
     withFallback(
       () => apiClient.get('v1/transport/drivers/leaves'),
@@ -298,6 +383,33 @@ export const driverApi = {
         mockDriverState.leaves.unshift(newLeave);
         return newLeave;
       }
+    ),
+
+  // My Payslips (Payroll API)
+  getPayslips: () =>
+    withFallback(
+      () => apiClient.get('v1/Payroll/my-payslips'),
+      () => [...mockDriverState.payslips]
+    ),
+
+  getPayslipDetail: (payslipId) =>
+    withFallback(
+      () => apiClient.get(`v1/Payroll/payslips/${encodeURIComponent(payslipId)}`),
+      () => mockDriverState.payslips.find((p) => String(p.payslipId) === String(payslipId)) || mockDriverState.payslips[0]
+    ),
+
+  // Trip Reports
+  getTripReports: () =>
+    withFallback(
+      () => apiClient.get('v1/transport/driver/reports'),
+      () => [...mockDriverState.tripReports]
+    ),
+
+  // Holidays
+  getHolidays: (params = {}) =>
+    withFallback(
+      () => apiClient.get('v1/holidays', { params: { page: 1, pageSize: 50, ...params } }),
+      () => [...mockDriverState.holidays]
     ),
 
   // Notifications

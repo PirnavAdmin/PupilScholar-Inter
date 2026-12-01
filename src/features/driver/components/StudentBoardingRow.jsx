@@ -5,12 +5,11 @@ import Badge from '../../../components/Badge';
 import { colors, spacing, borderRadius, typography } from '../../../utils/theme';
 
 export default function StudentBoardingRow({ student, onMarkStatus }) {
-  const statusVariant =
-    student.status === 'BOARDED'
-      ? 'success'
-      : student.status === 'ABSENT'
-      ? 'danger'
-      : 'warning';
+  const isPickedUp = student.status === 'PICKED_UP' || student.status === 'BOARDED';
+  const isAbsent = student.status === 'ABSENT';
+
+  const statusLabel = isPickedUp ? 'Picked Up' : isAbsent ? 'Absent' : 'Pending';
+  const statusVariant = isPickedUp ? 'success' : isAbsent ? 'danger' : 'warning';
 
   return (
     <Card style={styles.card} padding={spacing.md}>
@@ -21,24 +20,24 @@ export default function StudentBoardingRow({ student, onMarkStatus }) {
             Roll: {student.rollNo} • Stop: {student.stopName}
           </Text>
         </View>
-        <Badge text={student.status} variant={statusVariant} />
+        <Badge text={statusLabel} variant={statusVariant} />
       </View>
 
       <View style={styles.buttonRow}>
         <TouchableOpacity
-          onPress={() => onMarkStatus(student.id, 'BOARDED')}
+          onPress={() => onMarkStatus(student.id, 'PICKED_UP')}
           style={[
             styles.chipBtn,
-            student.status === 'BOARDED' && styles.chipBoarded,
+            isPickedUp && styles.chipPickedUp,
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              student.status === 'BOARDED' && styles.chipTextActive,
+              isPickedUp && styles.chipTextActive,
             ]}
           >
-            Boarded
+            Picked Up
           </Text>
         </TouchableOpacity>
 
@@ -46,13 +45,13 @@ export default function StudentBoardingRow({ student, onMarkStatus }) {
           onPress={() => onMarkStatus(student.id, 'ABSENT')}
           style={[
             styles.chipBtn,
-            student.status === 'ABSENT' && styles.chipAbsent,
+            isAbsent && styles.chipAbsent,
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              student.status === 'ABSENT' && styles.chipTextActive,
+              isAbsent && styles.chipTextActive,
             ]}
           >
             Absent
@@ -99,7 +98,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: 'center',
   },
-  chipBoarded: {
+  chipPickedUp: {
     backgroundColor: colors.success,
     borderColor: colors.success,
   },

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   Switch,
+  Modal,
   Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -23,6 +24,11 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
   const [phone, setPhone] = useState('');
   const [gpsAlerts, setGpsAlerts] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Change Password Modal
+  const [pwdModalVisible, setPwdModalVisible] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
 
   const loadProfile = useCallback(async () => {
     try {
@@ -54,6 +60,25 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
     }
   };
 
+  const handleChangePassword = async () => {
+    if (!currentPassword || newPassword.length < 6) {
+      Alert.alert('Validation', 'Enter current password and a new password (min 6 chars).');
+      return;
+    }
+    setSaving(true);
+    try {
+      await driverApi.changePassword({ currentPassword, newPassword });
+      setPwdModalVisible(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      Alert.alert('Success', 'Your password has been updated.');
+    } catch (err) {
+      Alert.alert('Error', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleLogout = () => {
     Alert.alert('Sign Out', 'Are you sure you want to log out of Driver Portal?', [
       { text: 'Cancel', style: 'cancel' },
@@ -71,19 +96,19 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
         <View style={styles.avatarLarge}>
           <Ionicons name="bus" size={44} color={colors.white} />
         </View>
-        <Text style={styles.name}>{profile?.name || user?.name || 'Driver'}</Text>
+        <Text style={styles.name}>{profile?.name || user?.name || 'PENETI RAJESH'}</Text>
         <Text style={styles.sub}>
-          ID: {profile?.id || user?.identifier} • {profile?.assignedRoute || 'R-04'}
+          ID: {profile?.id || user?.identifier} • {profile?.assignedRoute || '32 Habsiguda'}
         </Text>
-        <Badge text="Active Driver" variant="success" style={{ marginTop: spacing.sm }} />
+        <Badge text="Certified Transport Crew" variant="success" style={{ marginTop: spacing.sm }} />
       </Card>
 
       <Text style={styles.sectionTitle}>License & Assignment</Text>
       <Card style={styles.infoCard} padding={spacing.md}>
         <InfoRow label="License No" value={profile?.licenseNumber || '--'} />
         <InfoRow label="License Expiry" value={profile?.licenseExpiry || '--'} />
-        <InfoRow label="Experience" value={`${profile?.experienceYears || 0} Years`} />
         <InfoRow label="Vehicle" value={profile?.assignedVehicle || '--'} />
+        <InfoRow label="Attendant" value={profile?.assignedAttendant || '--'} />
       </Card>
 
       <Text style={styles.sectionTitle}>Contact & Settings</Text>
@@ -113,6 +138,13 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
           onPress={handleSaveContact}
           style={{ marginTop: spacing.sm }}
         />
+
+        <Button
+          title="Change Password"
+          variant="outline"
+          onPress={() => setPwdModalVisible(true)}
+          style={{ marginTop: spacing.sm }}
+        />
       </Card>
 
       <Button
@@ -122,6 +154,45 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
         onPress={handleLogout}
         icon={<Ionicons name="log-out-outline" size={20} color={colors.white} />}
       />
+
+      <Modal visible={pwdModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <Card style={styles.modalCard} padding={spacing.lg}>
+            <Text style={styles.modalTitle}>Change Password</Text>
+            <Input
+              label="Current Password"
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              isPassword
+              icon="lock-closed-outline"
+            />
+            <Input
+              label="New Password"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              isPassword
+              icon="key-outline"
+            />
+            <View style={styles.modalBtns}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                size="sm"
+                onPress={() => setPwdModalVisible(false)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Update"
+                variant="success"
+                size="sm"
+                loading={saving}
+                onPress={handleChangePassword}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Card>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -201,5 +272,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: colors.text,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    padding: spacing.md,
+  },
+  modalCard: {
+    borderRadius: borderRadius.lg,
+  },
+  modalTitle: {
+    ...typography.title,
+    marginBottom: spacing.sm,
+  },
+  modalBtns: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
 });

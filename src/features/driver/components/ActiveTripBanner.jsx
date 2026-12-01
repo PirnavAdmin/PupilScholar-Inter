@@ -30,16 +30,16 @@ export default function ActiveTripBanner({ trip, onStart, onEnd, loading = false
           <Text style={styles.tripName}>{trip.tripName}</Text>
         </View>
         <Badge
-          text={isInProgress ? 'Live' : isCompleted ? 'Completed' : 'Scheduled'}
+          text={isInProgress ? 'In Progress' : isCompleted ? 'Completed' : 'Scheduled'}
           variant={isInProgress ? 'success' : isCompleted ? 'info' : 'warning'}
         />
       </View>
 
       <Text style={styles.routeText}>
-        {trip.routeCode} • {trip.routeName}
+        {trip.routeName} ({trip.routeCode})
       </Text>
       <Text style={styles.metaText}>
-        {trip.scheduledTime} • {trip.studentsCount || 0} Students
+        {trip.scheduledTime} • {trip.stopsCount || 4} Stops • {trip.studentsCount || 0} Students
       </Text>
 
       <View style={styles.actionsRow}>

@@ -26,7 +26,7 @@ export default function DriverStudentsScreen() {
       const res = await driverApi.getStudents();
       setStudents(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to load assigned students.');
+      Alert.alert('Error', err.message || 'Failed to load student manifest.');
     }
   }, []);
 
@@ -53,7 +53,7 @@ export default function DriverStudentsScreen() {
     }
   };
 
-  const handleMarkAllBoarded = async () => {
+  const handleMarkAllPickedUp = async () => {
     const pendingStudents = students.filter((s) => s.status === 'PENDING');
     if (pendingStudents.length === 0) {
       Alert.alert('Up to Date', 'All students have already been marked.');
@@ -64,11 +64,11 @@ export default function DriverStudentsScreen() {
     try {
       const records = pendingStudents.map((s) => ({
         studentId: s.id,
-        status: 'BOARDED',
+        status: 'PICKED_UP',
       }));
       await driverApi.markBulkStudentAttendance(records);
       await loadStudents();
-      Alert.alert('Saved', `Marked ${records.length} pending students as Boarded.`);
+      Alert.alert('Saved', `Marked ${records.length} pending students as Picked Up.`);
     } catch (err) {
       Alert.alert('Error', err.message);
     } finally {
@@ -87,7 +87,10 @@ export default function DriverStudentsScreen() {
     );
   }, [students, searchQuery]);
 
-  const boardedCount = students.filter((s) => s.status === 'BOARDED').length;
+  const pickedUpCount = students.filter(
+    (s) => s.status === 'PICKED_UP' || s.status === 'BOARDED'
+  ).length;
+  const pendingCount = students.filter((s) => s.status === 'PENDING').length;
 
   return (
     <View style={styles.container}>
@@ -103,17 +106,17 @@ export default function DriverStudentsScreen() {
             <Card style={styles.summaryCard} padding={spacing.md}>
               <View style={styles.summaryRow}>
                 <View>
-                  <Text style={styles.summaryTitle}>Student Boarding Roster</Text>
+                  <Text style={styles.summaryTitle}>Student Manifest</Text>
                   <Text style={styles.summarySub}>
-                    {boardedCount} / {students.length} Boarded
+                    {pickedUpCount} Picked Up • {pendingCount} Pending
                   </Text>
                 </View>
                 <Button
-                  title="Mark All Boarded"
+                  title="Mark All Picked Up"
                   variant="success"
                   size="sm"
                   loading={bulkLoading}
-                  onPress={handleMarkAllBoarded}
+                  onPress={handleMarkAllPickedUp}
                 />
               </View>
             </Card>
