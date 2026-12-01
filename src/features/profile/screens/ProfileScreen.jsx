@@ -4,10 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Button from '../../../components/Button';
 import Badge from '../../../components/Badge';
+import { useAuth } from '../../../context/AuthContext';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 export default function ProfileScreen({ navigation, route, onLogout }) {
-  const user = route?.params?.user || {
+  const { user: authUser, logout } = useAuth();
+  const user = route?.params?.user || authUser || {
     name: 'Ponnapula Naveen',
     identifier: '24021001',
     role: 'STUDENT',
@@ -28,7 +30,7 @@ export default function ProfileScreen({ navigation, route, onLogout }) {
           if (onLogout) {
             onLogout();
           } else {
-            navigation.replace('Login');
+            logout();
           }
         },
       },
