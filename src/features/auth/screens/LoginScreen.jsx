@@ -42,7 +42,14 @@ const ROLES = [
     label: 'Bus Driver',
     icon: 'bus-outline',
     idLabel: 'Driver ID / Mobile',
-    placeholder: 'e.g. DRV-101',
+    placeholder: 'e.g. MNT0030',
+  },
+  {
+    key: 'PARENT',
+    label: 'Parent Portal',
+    icon: 'home-outline',
+    idLabel: 'Parent Email / Mobile',
+    placeholder: 'e.g. parent@pirnav.edu',
   },
 ];
 
@@ -93,6 +100,8 @@ export default function LoginScreen({ navigation, onLogin }) {
             ? 'DriverDrawer'
             : role === 'TRANSPORT_MANAGER'
             ? 'TransportManagerDrawer'
+            : role === 'PARENT'
+            ? 'ParentDrawer'
             : 'MainDrawer';
         navigation.replace(targetDrawer, {
           user: { role, identifier, name: selectedRoleConfig.label },
@@ -132,10 +141,11 @@ export default function LoginScreen({ navigation, onLogin }) {
         <Card style={styles.formCard} padding={spacing.lg}>
           <Text style={styles.roleHeading}>Select Portal</Text>
 
-          {/* 2x2 Role Selector Grid */}
+          {/* Role Selector Grid */}
           <View style={styles.roleGrid}>
-            {ROLES.map((item) => {
+            {ROLES.map((item, index) => {
               const isSelected = role === item.key;
+              const isLastOdd = ROLES.length % 2 === 1 && index === ROLES.length - 1;
               return (
                 <TouchableOpacity
                   key={item.key}
@@ -143,6 +153,7 @@ export default function LoginScreen({ navigation, onLogin }) {
                   activeOpacity={0.8}
                   style={[
                     styles.roleCard,
+                    isLastOdd && styles.roleCardFull,
                     isSelected && styles.roleCardActive,
                   ]}
                 >
@@ -293,6 +304,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
+  },
+  roleCardFull: {
+    width: '100%',
   },
   roleCardActive: {
     backgroundColor: colors.primary,

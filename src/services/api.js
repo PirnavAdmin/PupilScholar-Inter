@@ -52,6 +52,7 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
 
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
+  if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
   if (value.includes('FACULTY') || value.includes('TEACHER') || value.includes('STAFF')) {
     return 'FACULTY';
   }
@@ -87,9 +88,14 @@ const MOCK_USERS_BY_ROLE = {
     email: 'transport.mgr@pupilscholar.edu',
   },
   DRIVER: {
-    name: 'S. Ramesh Kumar',
-    stream: 'Route R-04 • Bus AP-29-TB-4412',
+    name: 'PENETI RAJESH',
+    stream: 'Route 32 Habsiguda • Bus AP39AU2653',
     email: 'driver@pupilscholar.edu',
+  },
+  PARENT: {
+    name: 'E2E Parent',
+    stream: '2 Enrolled Children (MPC)',
+    email: 'parent@pupilscholar.edu',
   },
 };
 

@@ -4,6 +4,9 @@ import LoginScreen from '../features/auth/screens/LoginScreen';
 import DrawerNavigator from './DrawerNavigator';
 import DriverNavigator from './DriverNavigator';
 import TransportManagerNavigator from './TransportManagerNavigator';
+import ParentNavigator from './ParentNavigator';
+import { ParentProvider } from '../features/parent/context/ParentContext';
+
 import AttendanceScreen from '../features/attendance/screens/AttendanceScreen';
 import TimetableScreen from '../features/timetable/screens/TimetableScreen';
 import ExamsScreen from '../features/exams/screens/ExamsScreen';
@@ -28,6 +31,16 @@ import TransportLeaveScreen from '../features/transport-manager/screens/Transpor
 import TransportPayslipsScreen from '../features/transport-manager/screens/TransportPayslipsScreen';
 import TransportSettingsScreen from '../features/transport-manager/screens/TransportSettingsScreen';
 
+// Parent pushable detail screens
+import ParentChildrenScreen from '../features/parent/screens/ParentChildrenScreen';
+import ParentResultsScreen from '../features/parent/screens/ParentResultsScreen';
+import ParentExaminationsScreen from '../features/parent/screens/ParentExaminationsScreen';
+import ParentTimetableScreen from '../features/parent/screens/ParentTimetableScreen';
+import ParentCommunicationScreen from '../features/parent/screens/ParentCommunicationScreen';
+import ParentAnnouncementsScreen from '../features/parent/screens/ParentAnnouncementsScreen';
+import ParentDocumentsScreen from '../features/parent/screens/ParentDocumentsScreen';
+import ParentSettingsScreen from '../features/parent/screens/ParentSettingsScreen';
+
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
@@ -43,7 +56,7 @@ export default function StackNavigator({
   onLogin,
   onLogout,
 }) {
-  return (
+  const navigatorContent = (
     <Stack.Navigator
       screenOptions={{
         headerStyle: {
@@ -140,6 +153,54 @@ export default function StackNavigator({
             options={{ title: 'Settings' }}
           />
         </>
+      ) : userRole === 'PARENT' ? (
+        <>
+          <Stack.Screen
+            name="ParentDrawer"
+            component={ParentNavigator}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="ParentChildren"
+            component={ParentChildrenScreen}
+            options={{ title: 'My Children' }}
+          />
+          <Stack.Screen
+            name="ParentResults"
+            component={ParentResultsScreen}
+            options={{ title: 'Academics & Results' }}
+          />
+          <Stack.Screen
+            name="ParentExaminations"
+            component={ParentExaminationsScreen}
+            options={{ title: 'Examinations' }}
+          />
+          <Stack.Screen
+            name="ParentTimetable"
+            component={ParentTimetableScreen}
+            options={{ title: 'Timetable' }}
+          />
+          <Stack.Screen
+            name="ParentCommunication"
+            component={ParentCommunicationScreen}
+            options={{ title: 'Communication' }}
+          />
+          <Stack.Screen
+            name="ParentAnnouncements"
+            component={ParentAnnouncementsScreen}
+            options={{ title: 'Announcements & Events' }}
+          />
+          <Stack.Screen
+            name="ParentDocuments"
+            component={ParentDocumentsScreen}
+            options={{ title: 'Documents & Certificates' }}
+          />
+          <Stack.Screen
+            name="ParentSettings"
+            component={ParentSettingsScreen}
+            options={{ title: 'Settings' }}
+          />
+        </>
       ) : (
         <>
           {/* Student / Teaching Staff Portal (Teammates) */}
@@ -180,4 +241,10 @@ export default function StackNavigator({
       )}
     </Stack.Navigator>
   );
+
+  if (isAuthenticated && userRole === 'PARENT') {
+    return <ParentProvider>{navigatorContent}</ParentProvider>;
+  }
+
+  return navigatorContent;
 }
