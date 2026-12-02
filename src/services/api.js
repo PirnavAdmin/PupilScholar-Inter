@@ -52,6 +52,19 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
 
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
+  if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
+  if (
+    value.includes('NON_TEACHING') ||
+    value.includes('NONTEACHING') ||
+    value.includes('RECEPTION') ||
+    value.includes('OFFICE_STAFF') ||
+    value.includes('ADMISSION_STAFF') ||
+    value.includes('LAB_ASSISTANT') ||
+    value.includes('LIBRAR') ||
+    value.includes('SPORT')
+  ) {
+    return 'NON_TEACHING';
+  }
   if (value.includes('FACULTY') || value.includes('TEACHER') || value.includes('STAFF')) {
     return 'FACULTY';
   }
@@ -69,29 +82,6 @@ export function unwrapApiData(payload) {
   if (payload.result !== undefined && payload.result !== null) return payload.result;
   return payload;
 }
-
-const MOCK_USERS_BY_ROLE = {
-  STUDENT: {
-    name: 'Ponnapula Naveen',
-    stream: 'Inter 2nd Year (MPC)',
-    email: 'student@pupilscholar.edu',
-  },
-  FACULTY: {
-    name: 'Prof. R. Sharma',
-    stream: 'Department of Mathematics',
-    email: 'faculty@pupilscholar.edu',
-  },
-  TRANSPORT_MANAGER: {
-    name: 'K. Venkatesh',
-    stream: 'Fleet & Operations Manager',
-    email: 'transport.mgr@pupilscholar.edu',
-  },
-  DRIVER: {
-    name: 'S. Ramesh Kumar',
-    stream: 'Route R-04 • Bus AP-29-TB-4412',
-    email: 'driver@pupilscholar.edu',
-  },
-};
 
 /**
  * Authentication Endpoints (POST)
@@ -139,22 +129,10 @@ export const authApi = {
         },
       };
     } catch (error) {
-      // Structured fallback response when local CMS-Inter API is offline
       if (!error.response) {
-        const mockProfile = MOCK_USERS_BY_ROLE[selectedRole] || MOCK_USERS_BY_ROLE.STUDENT;
-        return {
-          success: true,
-          isOfflineMock: true,
-          token: `mock_jwt_${selectedRole.toLowerCase()}_${Date.now()}`,
-          user: {
-            id: cleanIdentifier,
-            identifier: cleanIdentifier,
-            name: mockProfile.name,
-            email: cleanIdentifier.includes('@') ? cleanIdentifier : mockProfile.email,
-            stream: mockProfile.stream,
-            role: selectedRole,
-          },
-        };
+        throw new Error(
+          `Unable to reach CMS server (${API_BASE_URL}). Please verify network connection and API URL.`
+        );
       }
       const message =
         error.response?.data?.message ||

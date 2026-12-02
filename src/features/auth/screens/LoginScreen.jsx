@@ -31,6 +31,13 @@ const ROLES = [
     placeholder: 'e.g. FAC-102',
   },
   {
+    key: 'NON_TEACHING',
+    label: 'Non-Teaching',
+    icon: 'briefcase-outline',
+    idLabel: 'Staff ID / Email',
+    placeholder: 'e.g. NTS-001',
+  },
+  {
     key: 'TRANSPORT_MANAGER',
     label: 'Transport Mgr',
     icon: 'git-network-outline',
@@ -43,6 +50,13 @@ const ROLES = [
     icon: 'bus-outline',
     idLabel: 'Driver ID / Mobile',
     placeholder: 'e.g. DRV-101',
+  },
+  {
+    key: 'PARENT',
+    label: 'Parent',
+    icon: 'people-circle-outline',
+    idLabel: 'Parent Email / Mobile',
+    placeholder: 'e.g. parent@college.edu',
   },
 ];
 
@@ -93,6 +107,12 @@ export default function LoginScreen({ navigation, onLogin }) {
             ? 'DriverDrawer'
             : role === 'TRANSPORT_MANAGER'
             ? 'TransportManagerDrawer'
+            : role === 'FACULTY'
+            ? 'FacultyPortal'
+            : role === 'NON_TEACHING'
+            ? 'NonTeachingPortal'
+            : role === 'PARENT'
+            ? 'ParentPortal'
             : 'MainDrawer';
         navigation.replace(targetDrawer, {
           user: { role, identifier, name: selectedRoleConfig.label },

@@ -4,6 +4,9 @@ import LoginScreen from '../features/auth/screens/LoginScreen';
 import DrawerNavigator from './DrawerNavigator';
 import DriverNavigator from './DriverNavigator';
 import TransportManagerNavigator from './TransportManagerNavigator';
+import FacultyNavigator from './FacultyNavigator';
+import NonTeachingNavigator from './NonTeachingNavigator';
+import ParentNavigator from './ParentNavigator';
 import AttendanceScreen from '../features/attendance/screens/AttendanceScreen';
 import TimetableScreen from '../features/timetable/screens/TimetableScreen';
 import ExamsScreen from '../features/exams/screens/ExamsScreen';
@@ -23,9 +26,235 @@ import RoutesStopsScreen from '../features/transport-manager/screens/RoutesStops
 import AssignmentsScreen from '../features/transport-manager/screens/AssignmentsScreen';
 import TransportReportsScreen from '../features/transport-manager/screens/TransportReportsScreen';
 
+// Teaching Staff (Faculty) context and pushable screens
+import { FacultyProvider } from '../features/faculty/context/FacultyContext';
+import FacultyExamDutiesScreen from '../features/faculty/screens/FacultyExamDutiesScreen';
+import FacultyMyAttendanceScreen from '../features/faculty/screens/FacultyMyAttendanceScreen';
+import FacultyLeaveScreen from '../features/faculty/screens/FacultyLeaveScreen';
+import FacultyPayslipsScreen from '../features/faculty/screens/FacultyPayslipsScreen';
+import FacultyReimbursementScreen from '../features/faculty/screens/FacultyReimbursementScreen';
+import FacultyHolidaysScreen from '../features/faculty/screens/FacultyHolidaysScreen';
+import FacultySettingsScreen from '../features/faculty/screens/FacultySettingsScreen';
+import FacultyNotificationsScreen from '../features/faculty/screens/FacultyNotificationsScreen';
+import FacultyProfileScreen from '../features/faculty/screens/FacultyProfileScreen';
+
+// Non-Teaching Staff context and pushable screens
+import { NonTeachingProvider } from '../features/nonTeaching/context/NonTeachingContext';
+import NonTeachingDepartmentScreen from '../features/nonTeaching/screens/NonTeachingDepartmentScreen';
+import NonTeachingAnnouncementsScreen from '../features/nonTeaching/screens/NonTeachingAnnouncementsScreen';
+import NonTeachingSupportScreen from '../features/nonTeaching/screens/NonTeachingSupportScreen';
+import NonTeachingPayslipsScreen from '../features/nonTeaching/screens/NonTeachingPayslipsScreen';
+import NonTeachingEnquiriesScreen from '../features/nonTeaching/screens/NonTeachingEnquiriesScreen';
+import NonTeachingNotificationsScreen from '../features/nonTeaching/screens/NonTeachingNotificationsScreen';
+import NonTeachingSettingsScreen from '../features/nonTeaching/screens/NonTeachingSettingsScreen';
+
+// Parent Portal context and pushable screens
+import { ParentProvider } from '../features/parent/context/ParentContext';
+import ParentChildrenScreen from '../features/parent/screens/ParentChildrenScreen';
+import ParentChildDetailScreen from '../features/parent/screens/ParentChildDetailScreen';
+import ParentExaminationsScreen from '../features/parent/screens/ParentExaminationsScreen';
+import ParentPayFeeScreen from '../features/parent/screens/ParentPayFeeScreen';
+import ParentTimetableScreen from '../features/parent/screens/ParentTimetableScreen';
+import ParentCommunicationScreen from '../features/parent/screens/ParentCommunicationScreen';
+import ParentAnnouncementsScreen from '../features/parent/screens/ParentAnnouncementsScreen';
+import ParentDocumentsScreen from '../features/parent/screens/ParentDocumentsScreen';
+import ParentNotificationsScreen from '../features/parent/screens/ParentNotificationsScreen';
+import ParentSettingsScreen from '../features/parent/screens/ParentSettingsScreen';
+
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
+const FacultyStack = createNativeStackNavigator();
+const NonTeachingStack = createNativeStackNavigator();
+const ParentStack = createNativeStackNavigator();
+
+function FacultyPortalStack({ onLogout }) {
+  return (
+    <FacultyProvider>
+      <FacultyStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <FacultyStack.Screen name="FacultyDrawer" options={{ headerShown: false }}>
+          {(props) => <FacultyNavigator {...props} onLogout={onLogout} />}
+        </FacultyStack.Screen>
+        <FacultyStack.Screen
+          name="FacultyExamDuties"
+          component={FacultyExamDutiesScreen}
+          options={{ title: 'Exam & Invigilation Duties' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyMyAttendance"
+          component={FacultyMyAttendanceScreen}
+          options={{ title: 'My Attendance & Punch' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyLeave"
+          component={FacultyLeaveScreen}
+          options={{ title: 'Staff Leave Requests' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyPayslips"
+          component={FacultyPayslipsScreen}
+          options={{ title: 'Salary & Payslips' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyReimbursements"
+          component={FacultyReimbursementScreen}
+          options={{ title: 'Reimbursements & Claims' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyHolidays"
+          component={FacultyHolidaysScreen}
+          options={{ title: 'Holiday Calendar' }}
+        />
+        <FacultyStack.Screen name="FacultySettings" options={{ title: 'Settings & Security' }}>
+          {(props) => <FacultySettingsScreen {...props} onLogout={onLogout} />}
+        </FacultyStack.Screen>
+        <FacultyStack.Screen
+          name="FacultyNotifications"
+          component={FacultyNotificationsScreen}
+          options={{ title: 'Faculty Alerts' }}
+        />
+        <FacultyStack.Screen name="FacultyProfile" options={{ title: 'Faculty Profile' }}>
+          {(props) => <FacultyProfileScreen {...props} onLogout={onLogout} />}
+        </FacultyStack.Screen>
+      </FacultyStack.Navigator>
+    </FacultyProvider>
+  );
+}
+
+function NonTeachingPortalStack({ onLogout }) {
+  return (
+    <NonTeachingProvider>
+      <NonTeachingStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <NonTeachingStack.Screen name="NonTeachingDrawer" options={{ headerShown: false }}>
+          {(props) => <NonTeachingNavigator {...props} onLogout={onLogout} />}
+        </NonTeachingStack.Screen>
+        <NonTeachingStack.Screen
+          name="NonTeachingDepartment"
+          component={NonTeachingDepartmentScreen}
+          options={{ title: 'Department Portal' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingAnnouncements"
+          component={NonTeachingAnnouncementsScreen}
+          options={{ title: 'Circulars & Notices' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingSupport"
+          component={NonTeachingSupportScreen}
+          options={{ title: 'Help & Support Desk' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingPayslips"
+          component={NonTeachingPayslipsScreen}
+          options={{ title: 'Salary & Payslips' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingEnquiries"
+          component={NonTeachingEnquiriesScreen}
+          options={{ title: 'Front Desk & Enquiries' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingNotifications"
+          component={NonTeachingNotificationsScreen}
+          options={{ title: 'Staff Alerts' }}
+        />
+        <NonTeachingStack.Screen name="NonTeachingSettings" options={{ title: 'Settings & Security' }}>
+          {(props) => <NonTeachingSettingsScreen {...props} onLogout={onLogout} />}
+        </NonTeachingStack.Screen>
+      </NonTeachingStack.Navigator>
+    </NonTeachingProvider>
+  );
+}
+
+function ParentPortalStack({ onLogout }) {
+  return (
+    <ParentProvider>
+      <ParentStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <ParentStack.Screen name="ParentDrawer" options={{ headerShown: false }}>
+          {(props) => <ParentNavigator {...props} onLogout={onLogout} />}
+        </ParentStack.Screen>
+        <ParentStack.Screen
+          name="ParentChildren"
+          component={ParentChildrenScreen}
+          options={{ title: 'My Children' }}
+        />
+        <ParentStack.Screen
+          name="ParentChildDetail"
+          component={ParentChildDetailScreen}
+          options={{ title: 'Student Profile' }}
+        />
+        <ParentStack.Screen
+          name="ParentExaminations"
+          component={ParentExaminationsScreen}
+          options={{ title: 'Examinations & Hall Ticket' }}
+        />
+        <ParentStack.Screen
+          name="ParentPayFee"
+          component={ParentPayFeeScreen}
+          options={{ title: 'Pay Fee Online' }}
+        />
+        <ParentStack.Screen
+          name="ParentTimetable"
+          component={ParentTimetableScreen}
+          options={{ title: 'Class Timetable' }}
+        />
+        <ParentStack.Screen
+          name="ParentCommunication"
+          component={ParentCommunicationScreen}
+          options={{ title: 'Teacher Communication' }}
+        />
+        <ParentStack.Screen
+          name="ParentAnnouncements"
+          component={ParentAnnouncementsScreen}
+          options={{ title: 'Announcements & Events' }}
+        />
+        <ParentStack.Screen
+          name="ParentDocuments"
+          component={ParentDocumentsScreen}
+          options={{ title: 'Documents & Certificates' }}
+        />
+        <ParentStack.Screen
+          name="ParentNotifications"
+          component={ParentNotificationsScreen}
+          options={{ title: 'Notifications' }}
+        />
+        <ParentStack.Screen name="ParentSettings" options={{ title: 'Settings & Security' }}>
+          {(props) => <ParentSettingsScreen {...props} onLogout={onLogout} />}
+        </ParentStack.Screen>
+      </ParentStack.Navigator>
+    </ParentProvider>
+  );
+}
 
 /**
  * Root Stack Navigator
@@ -110,9 +339,21 @@ export default function StackNavigator({
             options={{ title: 'Transport Reports' }}
           />
         </>
+      ) : userRole === 'FACULTY' ? (
+        <Stack.Screen name="FacultyPortal" options={{ headerShown: false }}>
+          {() => <FacultyPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'NON_TEACHING' ? (
+        <Stack.Screen name="NonTeachingPortal" options={{ headerShown: false }}>
+          {() => <NonTeachingPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'PARENT' ? (
+        <Stack.Screen name="ParentPortal" options={{ headerShown: false }}>
+          {() => <ParentPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
       ) : (
         <>
-          {/* Student / Teaching Staff Portal (Teammates) */}
+          {/* Student Portal */}
           <Stack.Screen
             name="MainDrawer"
             component={DrawerNavigator}
