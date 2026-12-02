@@ -116,7 +116,7 @@ function CustomDriverDrawerContent(props) {
   const { user, logout } = useAuth();
   const activeRouteName = state.routes[state.index]?.name;
 
-  const displayName = user?.name || 'PENETI RAJESH';
+  const displayName = user?.name || 'Driver';
   const initials = displayName
     .split(' ')
     .map((p) => p[0])
@@ -193,7 +193,7 @@ function CustomDriverDrawerContent(props) {
               {displayName}
             </Text>
             <Text style={styles.footerMeta} numberOfLines={1}>
-              {user?.identifier || 'MNT0030'} • AP39AU2653
+              {user?.identifier || 'Transport Crew'}
             </Text>
           </View>
         </View>

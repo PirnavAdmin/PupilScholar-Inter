@@ -66,12 +66,30 @@ import ParentDocumentsScreen from '../features/parent/screens/ParentDocumentsScr
 import ParentNotificationsScreen from '../features/parent/screens/ParentNotificationsScreen';
 import ParentSettingsScreen from '../features/parent/screens/ParentSettingsScreen';
 
+// Exam Cell Portal
+import ExamCellNavigator from './ExamCellNavigator';
+import ExamCellAttendanceScreen from '../features/exam-cell/screens/ExamCellAttendanceScreen';
+import ExamCellCertificatesScreen from '../features/exam-cell/screens/ExamCellCertificatesScreen';
+import ExamCellPromotionsScreen from '../features/exam-cell/screens/ExamCellPromotionsScreen';
+import ExamCellHolidaysReportsScreen from '../features/exam-cell/screens/ExamCellHolidaysReportsScreen';
+import ExamCellProfileSettingsScreen from '../features/exam-cell/screens/ExamCellProfileSettingsScreen';
+
+// Principal Portal
+import PrincipalNavigator from './PrincipalNavigator';
+import PrincipalStudentsStaffScreen from '../features/principal/screens/PrincipalStudentsStaffScreen';
+import PrincipalExamsResultsScreen from '../features/principal/screens/PrincipalExamsResultsScreen';
+import PrincipalFeesReportsScreen from '../features/principal/screens/PrincipalFeesReportsScreen';
+import PrincipalProfileSettingsScreen from '../features/principal/screens/PrincipalProfileSettingsScreen';
+import { PRINCIPAL_TEAL } from '../features/principal/services/principalApi';
+
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
 const FacultyStack = createNativeStackNavigator();
 const NonTeachingStack = createNativeStackNavigator();
 const ParentStack = createNativeStackNavigator();
+const ExamCellStack = createNativeStackNavigator();
+const PrincipalStack = createNativeStackNavigator();
 
 function FacultyPortalStack({ onLogout }) {
   return (
@@ -261,6 +279,91 @@ function ParentPortalStack({ onLogout }) {
   );
 }
 
+function ExamCellPortalStack({ onLogout }) {
+  return (
+    <ExamCellStack.Navigator
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: colors.primary,
+        },
+        headerTintColor: colors.white,
+        headerTitleStyle: {
+          fontWeight: '700',
+        },
+      }}
+    >
+      <ExamCellStack.Screen
+        name="ExamCellDrawer"
+        component={ExamCellNavigator}
+        options={{ headerShown: false }}
+      />
+      <ExamCellStack.Screen
+        name="ExamCellAttendance"
+        component={ExamCellAttendanceScreen}
+        options={{ title: 'Attendance & Duty' }}
+      />
+      <ExamCellStack.Screen
+        name="ExamCellCertificates"
+        component={ExamCellCertificatesScreen}
+        options={{ title: 'Certificates' }}
+      />
+      <ExamCellStack.Screen
+        name="ExamCellPromotions"
+        component={ExamCellPromotionsScreen}
+        options={{ title: 'Student Promotions' }}
+      />
+      <ExamCellStack.Screen
+        name="ExamCellHolidaysReports"
+        component={ExamCellHolidaysReportsScreen}
+        options={{ title: 'Holidays & Exam Reports' }}
+      />
+      <ExamCellStack.Screen name="ExamCellProfile" options={{ title: 'My Profile & Settings' }}>
+        {(props) => <ExamCellProfileSettingsScreen {...props} onLogout={onLogout} />}
+      </ExamCellStack.Screen>
+    </ExamCellStack.Navigator>
+  );
+}
+
+function PrincipalPortalStack({ onLogout }) {
+  return (
+    <PrincipalStack.Navigator
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: PRINCIPAL_TEAL,
+        },
+        headerTintColor: colors.white,
+        headerTitleStyle: {
+          fontWeight: '700',
+        },
+      }}
+    >
+      <PrincipalStack.Screen
+        name="PrincipalDrawer"
+        component={PrincipalNavigator}
+        options={{ headerShown: false }}
+      />
+      <PrincipalStack.Screen
+        name="PrincipalStudentsStaff"
+        component={PrincipalStudentsStaffScreen}
+        options={{ title: 'Students & Staff Directory' }}
+      />
+      <PrincipalStack.Screen
+        name="PrincipalExamsResults"
+        component={PrincipalExamsResultsScreen}
+        options={{ title: 'Examinations & Results' }}
+      />
+      <PrincipalStack.Screen
+        name="PrincipalFeesReports"
+        component={PrincipalFeesReportsScreen}
+        options={{ title: 'Fees & Executive Reports' }}
+      />
+      <PrincipalStack.Screen name="PrincipalProfile" options={{ title: 'Profile & Settings' }}>
+        {(props) => <PrincipalProfileSettingsScreen {...props} onLogout={onLogout} />}
+      </PrincipalStack.Screen>
+    </PrincipalStack.Navigator>
+  );
+}
+
 /**
  * Root Stack Navigator
  * - Automatically mounts the portal drawer matching userRole when authenticated.
@@ -380,6 +483,14 @@ export default function StackNavigator({
       ) : userRole === 'PARENT' ? (
         <Stack.Screen name="ParentPortal" options={{ headerShown: false }}>
           {() => <ParentPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'EXAM_CELL' ? (
+        <Stack.Screen name="ExamCellPortal" options={{ headerShown: false }}>
+          {() => <ExamCellPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'PRINCIPAL' ? (
+        <Stack.Screen name="PrincipalPortal" options={{ headerShown: false }}>
+          {() => <PrincipalPortalStack onLogout={onLogout} />}
         </Stack.Screen>
       ) : (
         <>

@@ -1,27 +1,64 @@
 import axios from 'axios';
 import { storage } from './storage';
 
-// Base URL points to the CMS-Inter .NET 8 Web API
-// - Android Emulator: 'http://10.0.2.2:5167/api/'
-// - iOS Simulator: 'http://localhost:5167/api/'
-// - Physical Device: 'http://<YOUR_LAN_IP>:5167/api/'
-export const API_BASE_URL = 'http://10.0.2.2:5167/api/';
+const API_BASE_URL = (() => {
+  const raw = String(process.env.EXPO_PUBLIC_API_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!raw) {
+    console.warn('EXPO_PUBLIC_API_BASE_URL is not configured in .env');
+    return '';
+  }
+  return /\/api$/i.test(raw) ? `${raw}/` : `${raw}/api/`;
+})();
+
+export function resolveBackendUrl(path = '') {
+  const clean = String(path || '').replace(/^\/+/, '');
+  return `${API_BASE_URL}${clean}`;
+}
+
+export function resolveMediaUrl(filePath = '') {
+  const clean = String(filePath || '').trim().replace(/\\/g, '/');
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean) || clean.startsWith('data:') || clean.startsWith('blob:')) {
+    return clean;
+  }
+  const origin = API_BASE_URL.replace(/\/api\/?$/i, '');
+  const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+  return `${origin}${normalized}`;
+}
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    'ngrok-skip-browser-warning': 'true',
   },
 });
 
-// Request Interceptor: Attach JWT Token from AsyncStorage
+// Request Interceptor: Attach JWT Token & Tenant/Campus Context Headers from AsyncStorage
 apiClient.interceptors.request.use(
   async (config) => {
-    const token = await storage.getToken();
+    const [token, user] = await Promise.all([
+      storage.getToken(),
+      storage.getUser(),
+    ]);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (user) {
+      const campusId = user.campusId ?? user.CampusId;
+      const collegeId = user.collegeId ?? user.CollegeId;
+      const boardId = user.boardId ?? user.BoardId;
+      const academicYearId = user.academicYearId ?? user.AcademicYearId;
+      if (campusId && Number(campusId) > 0) config.headers['X-Campus-Id'] = String(campusId);
+      if (collegeId && Number(collegeId) > 0) config.headers['X-College-Id'] = String(collegeId);
+      if (boardId && Number(boardId) > 0) config.headers['X-Board-Id'] = String(boardId);
+      if (academicYearId && Number(academicYearId) > 0) {
+        config.headers['X-AcademicYear-Id'] = String(academicYearId);
+      }
     }
     return config;
   },
@@ -53,6 +90,17 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
   if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
+  if (value.includes('PRINCIPAL')) return 'PRINCIPAL';
+  if (
+    value.includes('EXAM_CELL') ||
+    value.includes('EXAMCELL') ||
+    value.includes('EXAMINATION_CELL') ||
+    value.includes('EXAMINATION_INCHARGE') ||
+    value.includes('EXAM_INCHARGE') ||
+    value.includes('EXAM_OFFICER')
+  ) {
+    return 'EXAM_CELL';
+  }
   if (
     value.includes('NON_TEACHING') ||
     value.includes('NONTEACHING') ||
@@ -92,12 +140,19 @@ export const authApi = {
     const cleanIdentifier = String(identifier || '').trim();
     const selectedRole = normalizeUserRole(role);
 
+    if (!API_BASE_URL) {
+      throw new Error('API base URL is missing. Please configure EXPO_PUBLIC_API_BASE_URL in .env.');
+    }
+
     try {
       const response = await apiClient.post('Auth/login', {
         emailOrMobile: cleanIdentifier,
         password,
       });
       const payload = response.data || {};
+      if (typeof payload === 'string' && /^\s*(<!doctype html|<html)/i.test(payload)) {
+        throw new Error('Backend tunnel returned HTML instead of JSON. Please check ngrok / backend server.');
+      }
       const token =
         payload.accessToken ||
         payload.AccessToken ||
@@ -124,6 +179,14 @@ export const authApi = {
           identifier: rawUser.employeeId || payload.employeeId || cleanIdentifier,
           name: rawUser.name || payload.name || payload.Name || cleanIdentifier,
           email: rawUser.email || payload.email || payload.Email || cleanIdentifier,
+          campusId: rawUser.campusId ?? payload.campusId ?? rawUser.CampusId ?? payload.CampusId,
+          campusName: rawUser.campusName ?? payload.campusName ?? rawUser.CampusName,
+          collegeId: rawUser.collegeId ?? payload.collegeId ?? rawUser.CollegeId ?? payload.CollegeId,
+          boardId: rawUser.boardId ?? payload.boardId ?? rawUser.BoardId,
+          academicYearId: rawUser.academicYearId ?? payload.academicYearId ?? rawUser.AcademicYearId,
+          academicYear: rawUser.academicYear ?? payload.academicYear,
+          staffId: rawUser.staffId ?? payload.staffId ?? rawUser.StaffId,
+          driverId: rawUser.driverId ?? payload.driverId ?? rawUser.DriverId,
           role: resolvedRole,
           rawRole: rawUser.role || payload.role || payload.Role || selectedRole,
         },
@@ -131,7 +194,9 @@ export const authApi = {
     } catch (error) {
       if (!error.response) {
         throw new Error(
-          `Unable to reach CMS server (${API_BASE_URL}). Please verify network connection and API URL.`
+          error.message && error.message.includes('EXPO_PUBLIC_API_BASE_URL')
+            ? error.message
+            : `Unable to reach CMS backend (${API_BASE_URL}). Please verify backend server & .env URL.`
         );
       }
       const message =

@@ -96,9 +96,10 @@ export default function DriverProfileSettingsScreen({ onLogout }) {
         <View style={styles.avatarLarge}>
           <Ionicons name="bus" size={44} color={colors.white} />
         </View>
-        <Text style={styles.name}>{profile?.name || user?.name || 'PENETI RAJESH'}</Text>
+        <Text style={styles.name}>{profile?.name || user?.name || 'Driver'}</Text>
         <Text style={styles.sub}>
-          ID: {profile?.id || user?.identifier} • {profile?.assignedRoute || '32 Habsiguda'}
+          ID: {profile?.id || user?.identifier || '--'}
+          {profile?.assignedRoute ? ` • ${profile.assignedRoute}` : ''}
         </Text>
         <Badge text="Certified Transport Crew" variant="success" style={{ marginTop: spacing.sm }} />
       </Card>

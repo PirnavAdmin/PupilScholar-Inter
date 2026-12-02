@@ -78,7 +78,7 @@ export default function TransportDashboardScreen({ navigation }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.greetingText}>
-              {getTimeGreeting()}, {user?.name || 'muzan kibutsuzi'}!
+              {getTimeGreeting()}, {user?.name || 'Transport Manager'}!
             </Text>
             <Text style={styles.bannerSub}>
               Transport Manager • Synced {lastSynced || 'Just now'}
