@@ -12,8 +12,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
+import Button from '../../../components/Button';
 import DutyCheckInCard from '../components/DutyCheckInCard';
-import ActiveTripBanner from '../components/ActiveTripBanner';
 import { driverApi } from '../services/driverApi';
 import { useAuth } from '../../../context/AuthContext';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -23,19 +23,24 @@ export default function DriverHomeScreen({ navigation }) {
   const [dashboard, setDashboard] = useState(null);
   const [attendance, setAttendance] = useState(null);
   const [trips, setTrips] = useState([]);
+  const [stops, setStops] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const [dashRes, attRes, tripsRes] = await Promise.all([
+      const [dashRes, attRes, tripsRes, routeRes] = await Promise.all([
         driverApi.getDashboard(),
         driverApi.getTodayAttendance(),
         driverApi.getTrips(),
+        driverApi.getRoute(),
       ]);
       setDashboard(dashRes.data);
       setAttendance(attRes.data);
-      setTrips(Array.isArray(tripsRes.data) ? tripsRes.data : []);
+      const tList = Array.isArray(tripsRes.data) ? tripsRes.data : [];
+      setTrips(tList);
+      const stopList = routeRes.data?.stops || dashRes.data?.upcomingStops || [];
+      setStops(Array.isArray(stopList) ? stopList : []);
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load driver dashboard.');
     }
@@ -79,38 +84,71 @@ export default function DriverHomeScreen({ navigation }) {
     }
   };
 
-  const handleStartTrip = async (trip) => {
-    setActionLoading(true);
-    try {
-      await driverApi.startTrip(trip.id);
-      await loadData();
-    } catch (err) {
-      Alert.alert('Error', err.message);
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const morningTrip = trips.find((t) => t.type === 'MORNING') || trips[0];
+  const eveningTrip = trips.find((t) => t.type === 'EVENING') || trips[1];
+  const activeOrNextTrip =
+    trips.find((t) => t.status === 'IN_PROGRESS') ||
+    (morningTrip?.status === 'COMPLETED' ? eveningTrip : morningTrip) ||
+    trips[0];
 
-  const handleEndTrip = async (trip) => {
-    setActionLoading(true);
-    try {
-      await driverApi.endTrip(trip.id);
-      await loadData();
-    } catch (err) {
-      Alert.alert('Error', err.message);
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const activeTripStatusLabel =
+    activeOrNextTrip?.status === 'IN_PROGRESS'
+      ? 'In Progress'
+      : activeOrNextTrip?.status === 'COMPLETED'
+      ? 'Completed'
+      : 'Scheduled';
 
-  const activeTrip = trips.find((t) => t.status === 'IN_PROGRESS') || trips[0];
+  const alertsCount = dashboard?.activeAlerts || 0;
 
-  const quickActions = [
-    { id: 'trips', title: 'My Trips', subtitle: `${trips.length} Scheduled`, icon: 'bus-outline', color: colors.primary, screen: 'DriverTripsTab' },
-    { id: 'students', title: 'Boarding List', subtitle: `${dashboard?.boardedCount || 0}/${dashboard?.totalStudents || 0} Boarded`, icon: 'people-outline', color: colors.success, screen: 'DriverStudentsTab' },
-    { id: 'route', title: 'Route & Stops', subtitle: dashboard?.routeCode || 'R-04', icon: 'map-outline', color: colors.secondary, screen: 'DriverRoute' },
-    { id: 'gps', title: 'Live GPS', subtitle: 'Broadcast Pos', icon: 'navigate-outline', color: colors.warning, screen: 'DriverGps' },
+  // Strictly the 4 Required Mobile KPIs (Bus Number & Vehicle stay in Welcome Banner; Evening Trip stays in Today's Schedule)
+  const requiredKpis = [
+    {
+      id: 'route',
+      label: "Today's Route",
+      value: dashboard?.routeName || '32 Habsiguda',
+      subtitle: `${dashboard?.routeCode || 'HABSIGUDA-1'} • ${dashboard?.distanceKm || 23.0} km`,
+      icon: 'map-outline',
+      color: colors.primary,
+      onPress: () => navigation.navigate('DriverRoute'),
+    },
+    {
+      id: 'students',
+      label: 'Students Assigned',
+      value: String(dashboard?.totalStudents ?? 12),
+      subtitle: `${dashboard?.pickedUpCount ?? 0} Picked Up • ${dashboard?.pendingCount ?? 12} Pending`,
+      icon: 'people-outline',
+      color: colors.success,
+      onPress: () => navigation.navigate('DriverStudentsTab'),
+    },
+    {
+      id: 'trip',
+      label: activeOrNextTrip?.type === 'EVENING' ? 'Evening Trip' : 'Morning Trip',
+      value: activeTripStatusLabel,
+      subtitle: activeOrNextTrip?.startTimeLabel || '07:35 AM',
+      icon: activeOrNextTrip?.type === 'EVENING' ? 'moon-outline' : 'sunny-outline',
+      color: colors.warning,
+      onPress: () => navigation.navigate('DriverTripsTab'),
+    },
+    {
+      id: 'gps',
+      label: 'GPS Status',
+      value: dashboard?.gpsStatus || 'Online',
+      subtitle:
+        alertsCount > 0
+          ? `${alertsCount} Active Alert${alertsCount > 1 ? 's' : ''}`
+          : dashboard?.gpsSubtitle || 'Telemetry Synced',
+      icon: 'navigate-outline',
+      color: alertsCount > 0 ? colors.danger : colors.success,
+      onPress: () => navigation.navigate('DriverGps'),
+    },
   ];
+
+  const ctaTitle =
+    activeOrNextTrip?.status === 'IN_PROGRESS'
+      ? `${activeOrNextTrip.tripName} In Progress`
+      : morningTrip?.status === 'COMPLETED'
+      ? 'Ready for Evening Drop?'
+      : 'Ready to Start Morning Pickup?';
 
   return (
     <ScrollView
@@ -118,19 +156,28 @@ export default function DriverHomeScreen({ navigation }) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      {/* Driver Welcome Banner */}
+      {/* Welcome Banner (Consolidates Driver ID, Bus Number, Vehicle Model, Attendant & Shift) */}
       <Card style={styles.bannerCard} padding={spacing.lg}>
         <View style={styles.bannerTop}>
           <View style={styles.avatarCircle}>
-            <Ionicons name="bus" size={28} color={colors.white} />
+            <Text style={styles.avatarInitials}>
+              {(dashboard?.driverName || user?.name || 'PR')
+                .split(' ')
+                .map((p) => p[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase()}
+            </Text>
           </View>
           <View style={styles.bannerInfo}>
-            <Text style={styles.welcomeLabel}>Driver Duty Portal</Text>
+            <View style={styles.badgeRow}>
+              <Text style={styles.crewTag}>Certified Transport Crew</Text>
+            </View>
             <Text style={styles.driverName}>
-              {dashboard?.driverName || user?.name || 'Driver'}
+              {dashboard?.driverName || user?.name || 'PENETI RAJESH'}
             </Text>
-            <Text style={styles.vehicleInfo}>
-              Vehicle: {dashboard?.assignedVehicle || 'AP-29-TB-4412'} • {dashboard?.routeCode || 'R-04'}
+            <Text style={styles.driverIdText}>
+              Driver - {dashboard?.driverId || user?.identifier || 'MNT0030'}
             </Text>
           </View>
           <TouchableOpacity
@@ -138,14 +185,67 @@ export default function DriverHomeScreen({ navigation }) {
             style={styles.bellBtn}
           >
             <Ionicons name="notifications-outline" size={22} color={colors.white} />
-            {(dashboard?.unreadNotifications || 0) > 0 && (
-              <View style={styles.dotBadge} />
-            )}
+            {alertsCount > 0 && <View style={styles.dotBadge} />}
           </TouchableOpacity>
+        </View>
+
+        <View style={styles.assignmentStrip}>
+          <Text style={styles.assignmentText}>
+            {dashboard?.assignedVehicle || 'AP39AU2653'} ({dashboard?.vehicleModel || 'Ashok Leyland 45-Seater'})
+          </Text>
+          <Text style={styles.crewMetaText}>
+            Attendant: {dashboard?.attendantName || 'Ramesh K'} • Shift: {dashboard?.shift || 'Morning'}
+          </Text>
         </View>
       </Card>
 
-      {/* Duty Check-In / Check-Out Card */}
+      {/* 4 Required Mobile KPI Cards (2x2 Grid) */}
+      <View style={styles.kpiGrid}>
+        {requiredKpis.map((kpi) => (
+          <Card
+            key={kpi.id}
+            style={styles.kpiCard}
+            padding={spacing.md}
+            onPress={kpi.onPress}
+          >
+            <View style={[styles.kpiIconBox, { backgroundColor: kpi.color + '20' }]}>
+              <Ionicons name={kpi.icon} size={20} color={kpi.color} />
+            </View>
+            <Text style={styles.kpiLabel}>{kpi.label}</Text>
+            <Text style={styles.kpiValue} numberOfLines={1}>
+              {kpi.value}
+            </Text>
+            <Text style={styles.kpiSub} numberOfLines={1}>
+              {kpi.subtitle}
+            </Text>
+          </Card>
+        ))}
+      </View>
+
+      {/* Pre-Trip CTA Banner */}
+      <Card style={styles.ctaCard} padding={spacing.md}>
+        <View style={styles.ctaRow}>
+          <View style={styles.ctaIcon}>
+            <Ionicons name="bus" size={22} color={colors.white} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.ctaTitle}>{ctaTitle}</Text>
+            <Text style={styles.ctaSub}>
+              Ensure pre-trip safety checklist is verified before starting.
+            </Text>
+          </View>
+        </View>
+        <Button
+          title="Trips Management"
+          variant="primary"
+          size="sm"
+          onPress={() => navigation.navigate('DriverTripsTab')}
+          style={{ marginTop: spacing.sm }}
+          icon={<Ionicons name="play-circle-outline" size={18} color={colors.white} />}
+        />
+      </Card>
+
+      {/* Compact Daily Duty Punch */}
       <DutyCheckInCard
         attendance={attendance}
         onCheckIn={handleCheckIn}
@@ -153,54 +253,78 @@ export default function DriverHomeScreen({ navigation }) {
         loading={actionLoading}
       />
 
-      {/* Current / Next Trip */}
+      {/* Today's Schedule */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Active / Upcoming Trip</Text>
+        <Text style={styles.sectionTitle}>Today's Schedule</Text>
         <TouchableOpacity onPress={() => navigation.navigate('DriverTripsTab')}>
-          <Text style={styles.linkText}>All Trips</Text>
+          <Text style={styles.linkText}>Open Trip Deck ›</Text>
         </TouchableOpacity>
       </View>
 
-      <ActiveTripBanner
-        trip={activeTrip}
-        onStart={handleStartTrip}
-        onEnd={handleEndTrip}
-        loading={actionLoading}
-      />
-
-      {/* Quick Actions Grid */}
-      <Text style={styles.sectionTitle}>Driver Tools</Text>
-      <View style={styles.grid}>
-        {quickActions.map((item) => (
+      {trips.map((trip) => {
+        const badgeVariant =
+          trip.status === 'IN_PROGRESS'
+            ? 'success'
+            : trip.status === 'COMPLETED'
+            ? 'info'
+            : 'warning';
+        const badgeLabel =
+          trip.status === 'IN_PROGRESS'
+            ? 'In Progress'
+            : trip.status === 'COMPLETED'
+            ? 'Completed'
+            : 'Scheduled';
+        return (
           <Card
-            key={item.id}
-            style={styles.gridCard}
+            key={trip.id}
+            style={styles.scheduleCard}
             padding={spacing.md}
-            onPress={() => navigation.navigate(item.screen)}
+            onPress={() => navigation.navigate('DriverTripsTab')}
           >
-            <View style={[styles.iconBox, { backgroundColor: item.color + '20' }]}>
-              <Ionicons name={item.icon} size={22} color={item.color} />
+            <View style={styles.scheduleRow}>
+              <View style={{ flex: 1, marginRight: spacing.sm }}>
+                <Text style={styles.scheduleTime}>{trip.scheduledTime}</Text>
+                <Text style={styles.scheduleName}>{trip.tripName}</Text>
+                <Text style={styles.scheduleMeta}>
+                  {trip.routeName} • {trip.stopsCount || 4} Stops • {trip.studentsCount || 0} Students
+                </Text>
+              </View>
+              <Badge text={badgeLabel} variant={badgeVariant} />
             </View>
-            <Text style={styles.gridTitle}>{item.title}</Text>
-            <Text style={styles.gridSub}>{item.subtitle}</Text>
           </Card>
-        ))}
+        );
+      })}
+
+      {/* Upcoming Stops & Route Flow */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Upcoming Stops & Route Flow</Text>
+        <TouchableOpacity onPress={() => navigation.navigate('DriverStudentsTab')}>
+          <Text style={styles.linkText}>Pickup List ›</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Leave & Attendance Quick Link */}
-      <Card
-        style={styles.leaveCard}
-        padding={spacing.md}
-        onPress={() => navigation.navigate('DriverLeave')}
-      >
-        <View style={styles.leaveRow}>
-          <View>
-            <Text style={styles.leaveTitle}>Leave & Attendance History</Text>
-            <Text style={styles.leaveSub}>Apply for leave or request punch regularization</Text>
+      {stops.slice(0, 3).map((stop, idx) => (
+        <Card
+          key={stop.id || idx}
+          style={styles.stopCard}
+          padding={spacing.md}
+          onPress={() => navigation.navigate('DriverRoute')}
+        >
+          <View style={styles.stopRow}>
+            <View style={styles.stopOrder}>
+              <Text style={styles.stopOrderText}>{stop.order || idx + 1}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.stopName}>{stop.name}</Text>
+              <Text style={styles.stopTime}>{stop.time}</Text>
+            </View>
+            <Badge
+              text={`${stop.studentsCount || 0} Students`}
+              variant={stop.studentsCount > 0 ? 'info' : 'neutral'}
+            />
           </View>
-          <Badge text="Manage" variant="info" />
-        </View>
-      </Card>
+        </Card>
+      ))}
     </ScrollView>
   );
 }
@@ -223,30 +347,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarCircle: {
-    width: 52,
-    height: 52,
+    width: 50,
+    height: 50,
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryDark,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,
   },
+  avatarInitials: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.white,
+  },
   bannerInfo: {
     flex: 1,
   },
-  welcomeLabel: {
-    fontSize: 12,
+  badgeRow: {
+    flexDirection: 'row',
+    marginBottom: 2,
+  },
+  crewTag: {
+    fontSize: 11,
+    fontWeight: '600',
     color: colors.primaryLight,
+    textTransform: 'uppercase',
   },
   driverName: {
     ...typography.title,
     color: colors.white,
     fontWeight: '700',
   },
-  vehicleInfo: {
+  driverIdText: {
     fontSize: 12,
     color: colors.primaryLight,
-    marginTop: 2,
   },
   bellBtn: {
     padding: spacing.xs,
@@ -259,65 +393,151 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.success,
+    backgroundColor: colors.danger,
+  },
+  assignmentStrip: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.2)',
+  },
+  assignmentText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.white,
+  },
+  crewMetaText: {
+    fontSize: 12,
+    color: colors.primaryLight,
+    marginTop: 2,
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: spacing.xs,
+  },
+  kpiCard: {
+    width: '48.5%',
+    marginBottom: spacing.sm,
+  },
+  kpiIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs + 2,
+  },
+  kpiLabel: {
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  kpiValue: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+    marginTop: 2,
+  },
+  kpiSub: {
+    ...typography.caption,
+    marginTop: 2,
+  },
+  ctaCard: {
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.primary + '30',
+    marginBottom: spacing.md,
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  ctaIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.primaryDark,
+  },
+  ctaSub: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
   },
   sectionTitle: {
     ...typography.title,
     fontSize: 16,
-    marginVertical: spacing.sm,
   },
   linkText: {
     ...typography.caption,
     color: colors.secondary,
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  grid: {
+  scheduleCard: {
+    marginBottom: spacing.xs + 2,
+  },
+  scheduleRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  gridCard: {
-    width: '48.5%',
-    marginBottom: spacing.sm,
+  scheduleTime: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.secondary,
   },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.md,
+  scheduleName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.text,
+    marginTop: 2,
+  },
+  scheduleMeta: {
+    ...typography.caption,
+    marginTop: 2,
+  },
+  stopCard: {
+    marginBottom: spacing.xs + 2,
+  },
+  stopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  stopOrder: {
+    width: 30,
+    height: 30,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    marginRight: spacing.md,
   },
-  gridTitle: {
-    fontSize: 15,
+  stopOrderText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  stopName: {
+    fontSize: 14,
     fontWeight: '600',
     color: colors.text,
   },
-  gridSub: {
+  stopTime: {
     ...typography.caption,
-    marginTop: 2,
-  },
-  leaveCard: {
-    marginTop: spacing.xs,
-  },
-  leaveRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  leaveTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  leaveSub: {
-    ...typography.caption,
-    marginTop: 2,
   },
 });

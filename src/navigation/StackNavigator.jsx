@@ -25,6 +25,11 @@ import DriversAttendantsScreen from '../features/transport-manager/screens/Drive
 import RoutesStopsScreen from '../features/transport-manager/screens/RoutesStopsScreen';
 import AssignmentsScreen from '../features/transport-manager/screens/AssignmentsScreen';
 import TransportReportsScreen from '../features/transport-manager/screens/TransportReportsScreen';
+import TransportAttendanceScreen from '../features/transport-manager/screens/TransportAttendanceScreen';
+import TransportHolidaysScreen from '../features/transport-manager/screens/TransportHolidaysScreen';
+import TransportLeaveScreen from '../features/transport-manager/screens/TransportLeaveScreen';
+import TransportPayslipsScreen from '../features/transport-manager/screens/TransportPayslipsScreen';
+import TransportSettingsScreen from '../features/transport-manager/screens/TransportSettingsScreen';
 
 // Teaching Staff (Faculty) context and pushable screens
 import { FacultyProvider } from '../features/faculty/context/FacultyContext';
@@ -337,6 +342,31 @@ export default function StackNavigator({
             name="TMReports"
             component={TransportReportsScreen}
             options={{ title: 'Transport Reports' }}
+          />
+          <Stack.Screen
+            name="TMAttendance"
+            component={TransportAttendanceScreen}
+            options={{ title: 'My Attendance' }}
+          />
+          <Stack.Screen
+            name="TMHolidays"
+            component={TransportHolidaysScreen}
+            options={{ title: 'Upcoming Holidays' }}
+          />
+          <Stack.Screen
+            name="TMLeave"
+            component={TransportLeaveScreen}
+            options={{ title: 'Staff Leave' }}
+          />
+          <Stack.Screen
+            name="TMPayslips"
+            component={TransportPayslipsScreen}
+            options={{ title: 'Salary & Payslips' }}
+          />
+          <Stack.Screen
+            name="TMSettings"
+            component={TransportSettingsScreen}
+            options={{ title: 'Settings' }}
           />
         </>
       ) : userRole === 'FACULTY' ? (

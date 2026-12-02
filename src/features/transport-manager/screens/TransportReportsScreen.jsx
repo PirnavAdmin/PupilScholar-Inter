@@ -15,14 +15,20 @@ import { transportManagerApi } from '../services/transportManagerApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 const REPORT_TYPES = [
+  { key: 'dashboard', label: 'Overview' },
+  { key: 'trips', label: 'Trips' },
+  { key: 'vehicles', label: 'Vehicles' },
+  { key: 'drivers', label: 'Drivers' },
+  { key: 'routes', label: 'Routes' },
+  { key: 'students', label: 'Students' },
+  { key: 'pickup-wise', label: 'Pickup-wise' },
   { key: 'seat-occupancy', label: 'Seat Occupancy' },
-  { key: 'monthly-cost', label: 'Monthly Cost' },
-  { key: 'trips', label: 'Trip Summary' },
   { key: 'maintenance', label: 'Maintenance' },
+  { key: 'monthly-cost', label: 'Monthly Cost' },
 ];
 
 export default function TransportReportsScreen() {
-  const [selectedReport, setSelectedReport] = useState('seat-occupancy');
+  const [selectedReport, setSelectedReport] = useState('dashboard');
   const [reportData, setReportData] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
