@@ -58,6 +58,20 @@ const ROLES = [
     idLabel: 'Parent Email / Mobile',
     placeholder: 'e.g. parent@college.edu',
   },
+  {
+    key: 'PRINCIPAL',
+    label: 'Principal',
+    icon: 'ribbon-outline',
+    idLabel: 'Principal ID / Email',
+    placeholder: 'e.g. principal@pirnav.edu',
+  },
+  {
+    key: 'EXAM_CELL',
+    label: 'Exam Cell',
+    icon: 'document-text-outline',
+    idLabel: 'Exam Incharge ID / Email',
+    placeholder: 'e.g. examcell@pirnav.edu',
+  },
 ];
 
 /**
@@ -113,6 +127,10 @@ export default function LoginScreen({ navigation, onLogin }) {
             ? 'NonTeachingPortal'
             : role === 'PARENT'
             ? 'ParentPortal'
+            : role === 'PRINCIPAL'
+            ? 'PrincipalPortal'
+            : role === 'EXAM_CELL'
+            ? 'ExamCellPortal'
             : 'MainDrawer';
         navigation.replace(targetDrawer, {
           user: { role, identifier, name: selectedRoleConfig.label },

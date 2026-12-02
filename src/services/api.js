@@ -53,6 +53,17 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
   if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
+  if (value.includes('PRINCIPAL')) return 'PRINCIPAL';
+  if (
+    value.includes('EXAM_CELL') ||
+    value.includes('EXAMCELL') ||
+    value.includes('EXAMINATION_CELL') ||
+    value.includes('EXAMINATION_INCHARGE') ||
+    value.includes('EXAM_INCHARGE') ||
+    value.includes('EXAM_OFFICER')
+  ) {
+    return 'EXAM_CELL';
+  }
   if (
     value.includes('NON_TEACHING') ||
     value.includes('NONTEACHING') ||
