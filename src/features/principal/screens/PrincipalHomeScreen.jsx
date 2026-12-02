@@ -107,8 +107,8 @@ export default function PrincipalHomeScreen({ navigation }) {
     {
       id: 'strength',
       label: 'Campus Strength',
-      value: String(dashboard?.studentCount ?? 480),
-      subtitle: `${dashboard?.staffCount ?? 38} Staff • ${dashboard?.activeClasses ?? 14} Classes`,
+      value: String(dashboard?.studentCount ?? 0),
+      subtitle: `${dashboard?.staffCount ?? 0} Staff • ${dashboard?.activeClasses ?? 0} Classes`,
       icon: 'people-outline',
       color: PRINCIPAL_TEAL,
       onPress: () => navigation.navigate('PrincipalStudentsStaff'),
@@ -156,10 +156,13 @@ export default function PrincipalHomeScreen({ navigation }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.campusLabel}>
-              {dashboard?.campusName || 'Main Campus (HQ)'} • {dashboard?.academicYear || '2026-2027'}
+              {dashboard?.campusName || user?.campusName || 'Campus Overview'}
+              {dashboard?.academicYear || user?.academicYear
+                ? ` • ${dashboard?.academicYear || user?.academicYear}`
+                : ''}
             </Text>
             <Text style={styles.greetingText}>
-              {getGreeting()}, {user?.name || 'Narayana Minchala'}
+              {getGreeting()}, {user?.name || 'Principal'}
             </Text>
           </View>
           <View style={styles.attPill}>

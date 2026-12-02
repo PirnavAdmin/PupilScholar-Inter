@@ -82,9 +82,9 @@ export default function ExamCellProfileSettingsScreen({ onLogout }) {
         <View style={styles.avatarLarge}>
           <Ionicons name="document-text" size={40} color={colors.white} />
         </View>
-        <Text style={styles.name}>{user?.name || 'E2E ExamCell'}</Text>
+        <Text style={styles.name}>{user?.name || 'Exam Cell'}</Text>
         <Text style={styles.sub}>
-          Examination Incharge • ID: {user?.identifier || 'EX-INCHARGE'}
+          Examination Incharge • ID: {user?.identifier || '--'}
         </Text>
         <Badge text="Exam Cell Authorized" variant="success" style={{ marginTop: spacing.sm }} />
       </Card>

@@ -27,19 +27,19 @@ export default function TransportProfileScreen({ onLogout }) {
         <View style={styles.avatarLarge}>
           <Ionicons name="git-network" size={42} color={colors.white} />
         </View>
-        <Text style={styles.name}>{user?.name || 'K. Venkatesh'}</Text>
+        <Text style={styles.name}>{user?.name || 'Transport Manager'}</Text>
         <Text style={styles.role}>
-          Transport & Fleet Manager • ID: {user?.identifier || 'TM-201'}
+          Transport & Fleet Manager • ID: {user?.identifier || '--'}
         </Text>
         <Badge text="Authorized Manager" variant="success" style={{ marginTop: spacing.sm }} />
       </Card>
 
       <Text style={styles.sectionTitle}>Department & Access Scope</Text>
       <Card style={styles.infoCard} padding={spacing.md}>
-        <InfoRow label="Role" value="Transport Manager" />
-        <InfoRow label="Email" value={user?.email || 'transport.mgr@pupilscholar.edu'} />
+        <InfoRow label="Role" value={user?.rawRole || 'Transport Manager'} />
+        <InfoRow label="Email" value={user?.email || '--'} />
         <InfoRow label="Managed Fleet" value="Campus Buses & Vans" />
-        <InfoRow label="API Server" value="CMS-Inter (.NET 8 • Port 5167)" />
+        <InfoRow label="Campus" value={user?.campusName || '--'} />
       </Card>
 
       <Button

@@ -1,91 +1,10 @@
 import apiClient, { unwrapApiData } from '../../../services/api';
 
-// Stateful mock data aligned with CMS-Inter Exam Cell Portal (localhost:5173/exam-cell-dashboard)
-const mockExamCellState = {
-  contextLabel: 'Main Campus (HQ) • BIEAP • 2026-2027',
-  exams: [
-    { id: 'EX-301', name: 'Annual Examination - 2nd Year (MPC)', academicLevel: 'Intermediate 2nd Year', group: 'MPC', startDate: '01 Mar 2027', endDate: '15 Mar 2027', status: 'Scheduled' },
-    { id: 'EX-302', name: 'Annual Examination - 2nd Year (BIPC)', academicLevel: 'Intermediate 2nd Year', group: 'BiPC', startDate: '01 Mar 2027', endDate: '15 Mar 2027', status: 'Scheduled' },
-    { id: 'EX-303', name: 'Annual Examination - 2nd Year (CEC)', academicLevel: 'Intermediate 2nd Year', group: 'CEC', startDate: '01 Mar 2027', endDate: '15 Mar 2027', status: 'Scheduled' },
-    { id: 'EX-304', name: 'Annual Examination - 2nd Year (MBIPC)', academicLevel: 'Intermediate 2nd Year', group: 'MBiPC', startDate: '01 Mar 2027', endDate: '15 Mar 2027', status: 'Scheduled' },
-    { id: 'EX-305', name: 'regular_BIPC_exam', academicLevel: 'Intermediate 1st Year', group: 'BiPC', startDate: '01 Feb 2027', endDate: '06 Feb 2027', status: 'Scheduled' },
-  ],
-  halls: [
-    { id: 'H-101', hallName: 'Exam Hall A-101', capacity: 40, allocated: 38, examName: 'Annual Examination - 2nd Year (MPC)', status: 'Allocated' },
-    { id: 'H-102', hallName: 'Exam Hall B-204', capacity: 35, allocated: 32, examName: 'Annual Examination - 2nd Year (BIPC)', status: 'Allocated' },
-    { id: 'H-103', hallName: 'Seminar Hall C-1', capacity: 60, allocated: 0, examName: 'Unassigned', status: 'Available' },
-  ],
-  duties: [
-    { id: 'D-1', facultyName: 'Dr. Anitha Rao', hallName: 'Exam Hall A-101', date: '01 Mar 2027', shift: '09:30 AM - 12:30 PM', status: 'Assigned' },
-    { id: 'D-2', facultyName: 'Prof. K. Sudhakar', hallName: 'Exam Hall B-204', date: '01 Mar 2027', shift: '09:30 AM - 12:30 PM', status: 'Assigned' },
-  ],
-  evaluations: [
-    { id: 'EV-1', examName: 'mains_unit_test', subject: 'Chemistry - I', section: 'REG-1', faculty: 'Mrs. S. Madhavi', status: 'SUBMITTED' },
-    { id: 'EV-2', examName: 'mains_unit_test', subject: 'Physics - I', section: 'REG-1', faculty: 'Prof. K. Ravi', status: 'SUBMITTED' },
-    { id: 'EV-3', examName: 'mains_unit_test', subject: 'Mathematics - IB', section: 'REG-1', faculty: 'Mr. V. Prasad', status: 'PENDING' },
-    { id: 'EV-4', examName: 'mains_unit_test', subject: 'Mathematics - IA', section: 'REG-1', faculty: 'Dr. Anitha Rao', status: 'VERIFIED' },
-    { id: 'EV-5', examName: 'MPC-Quaterly exam', subject: 'Chemistry - I', section: 'REG-1', faculty: 'Mrs. S. Madhavi', status: 'SUBMITTED' },
-  ],
-  results: [
-    { id: 'RES-1', examName: 'mains_unit_test (MPC REG-1)', passRate: '92.4%', readiness: 'READY', status: 'Ready for Publication', topRanker: 'niharika (96.2%)' },
-    { id: 'RES-2', examName: 'MPC-Quaterly exam', passRate: '89.1%', readiness: 'READY', status: 'Published', topRanker: 'Nikhitha D (94.8%)' },
-    { id: 'RES-3', examName: 'BiPC Unit Test I', passRate: '--', readiness: 'PENDING_MARKS', status: 'Awaiting Marks', topRanker: '--' },
-  ],
-  studentAttendance: {
-    totalStudents: 480,
-    markedCount: 0,
-    present: 0,
-    absent: 0,
-    halfDay: 0,
-    percentage: 0,
-  },
-  myAttendanceToday: {
-    checkedIn: false,
-    checkInTime: null,
-    checkOutTime: null,
-    shift: '09:00 AM - 05:00 PM',
-    status: 'Not Checked In',
-  },
-  myAttendanceHistory: [
-    { id: 'EC-A1', date: '01 Dec 2026', checkIn: '--', checkOut: '--', status: 'NOT_MARKED' },
-    { id: 'EC-A2', date: '30 Nov 2026', checkIn: '08:55 AM', checkOut: '05:05 PM', status: 'PRESENT' },
-    { id: 'EC-A3', date: '29 Nov 2026', checkIn: '08:58 AM', checkOut: '05:10 PM', status: 'PRESENT' },
-  ],
-  certificates: [
-    { id: 'CERT-1', studentName: 'Sahithi R', rollNo: '24021011', certificateType: 'Transfer Certificate', requestedDate: '04 Nov 2026', status: 'REQUESTED' },
-    { id: 'CERT-2', studentName: 'Sahithi R', rollNo: '24021011', certificateType: 'Bonafide', requestedDate: '04 Nov 2026', status: 'REQUESTED' },
-    { id: 'CERT-3', studentName: 'Ponnapula Naveen', rollNo: '24021001', certificateType: 'Study Certificate', requestedDate: '29 Nov 2026', status: 'APPROVED' },
-    { id: 'CERT-4', studentName: 'K. Meghana', rollNo: '24021027', certificateType: 'Conduct Certificate', requestedDate: '25 Nov 2026', status: 'ISSUED' },
-  ],
-  promotions: [
-    { id: 'PR-1', studentName: 'niharika', rollNo: '2', currentClass: 'Inter 1st Year (MPC)', targetClass: 'Inter 2nd Year (MPC)', percentage: 86.4, eligible: true, status: 'ELIGIBLE' },
-    { id: 'PR-2', studentName: 'A. Sai Kiran', rollNo: '14', currentClass: 'Inter 1st Year (MPC)', targetClass: 'Inter 2nd Year (MPC)', percentage: 81.0, eligible: true, status: 'ELIGIBLE' },
-    { id: 'PR-3', studentName: 'R. Divya Sri', rollNo: '45', currentClass: 'Inter 1st Year (BiPC)', targetClass: 'Inter 2nd Year (BiPC)', percentage: 78.5, eligible: true, status: 'PROMOTED' },
-  ],
-  holidays: [
-    { id: 'H1', title: 'Christmas Day', startDate: '2026-12-25', category: 'Public Holiday' },
-    { id: 'H2', title: 'Sankranti Vacation', startDate: '2027-01-13', endDate: '2027-01-16', category: 'Festival Break' },
-  ],
-  reports: [
-    { id: 'R1', title: 'Examination Schedule Summary', metric: '30 Active', subtitle: 'Scheduled across 1st & 2nd Year Inter streams' },
-    { id: 'R2', title: 'Result Publication Readiness', metric: '9 Ready', subtitle: 'Overall pass rate tracking at 90.8%' },
-    { id: 'R3', title: 'Certificate Issuance Count', metric: '4 Requested', subtitle: 'Transfer, Bonafide, Study & Conduct certificates' },
-  ],
-  settings: {
-    emailNotifications: true,
-    marksSubmissionAlerts: true,
-    certificateRequestAlerts: true,
-  },
-};
-
-async function withFallback(requestFn, fallbackFn) {
+async function liveRequest(requestFn) {
   try {
     const response = await requestFn();
     return { data: unwrapApiData(response.data), isMock: false };
   } catch (error) {
-    if (!error.response) {
-      return { data: fallbackFn(), isMock: true };
-    }
     const message =
       error.response?.data?.message ||
       error.response?.data?.Message ||
@@ -95,239 +14,213 @@ async function withFallback(requestFn, fallbackFn) {
   }
 }
 
+function asRows(value) {
+  const unwrapped = unwrapApiData(value);
+  if (Array.isArray(unwrapped)) return unwrapped;
+  if (Array.isArray(unwrapped?.items)) return unwrapped.items;
+  if (Array.isArray(unwrapped?.records)) return unwrapped.records;
+  if (Array.isArray(unwrapped?.evaluations)) return unwrapped.evaluations;
+  if (Array.isArray(unwrapped?.$values)) return unwrapped.$values;
+  return [];
+}
+
+function todayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function summarizeStudentAttendance(raw) {
+  const rows = asRows(raw);
+  if (!rows.length && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return {
+      totalStudents: raw.totalStudents ?? raw.total ?? 0,
+      markedCount: raw.markedCount ?? raw.marked ?? 0,
+      present: raw.present ?? raw.presentCount ?? 0,
+      absent: raw.absent ?? raw.absentCount ?? 0,
+      halfDay: raw.halfDay ?? raw.halfDayCount ?? 0,
+      percentage: raw.percentage ?? 0,
+    };
+  }
+  const totalStudents = rows.length;
+  let present = 0;
+  let absent = 0;
+  let halfDay = 0;
+  let markedCount = 0;
+
+  rows.forEach((row) => {
+    const status = String(row.morningStatus ?? row.afternoonStatus ?? row.status ?? '')
+      .trim()
+      .toLowerCase();
+    const isMarked = Boolean(row.isAttendanceMarked) || Boolean(status);
+    if (!isMarked) return;
+    markedCount += 1;
+    if (status === '4' || status.includes('half')) halfDay += 1;
+    else if (status === '1' || status.includes('present') || status === 'p') present += 1;
+    else if (status === '2' || status.includes('absent') || status === 'a') absent += 1;
+  });
+
+  const percentage =
+    markedCount > 0 && totalStudents > 0
+      ? Number((((present + 0.5 * halfDay) / totalStudents) * 100).toFixed(1))
+      : 0;
+
+  return { totalStudents, markedCount, present, absent, halfDay, percentage };
+}
+
 export const examCellApi = {
-  getDashboard: () =>
-    withFallback(
-      () => apiClient.get('v1/results/dashboard'),
-      () => ({
-        contextLabel: mockExamCellState.contextLabel,
-        upcomingExamsCount: 30,
-        marksPendingCount: 15,
-        resultsReadyCount: 9,
-        pendingCertificatesCount: mockExamCellState.certificates.filter((c) => c.status === 'REQUESTED').length,
-        promotionEligibleCount: 51,
-        studentAttendance: mockExamCellState.studentAttendance,
-        upcomingExams: mockExamCellState.exams,
-        marksProgress: mockExamCellState.evaluations,
-        pendingCertificates: mockExamCellState.certificates.filter((c) => c.status === 'REQUESTED'),
-      })
-    ),
+  getDashboard: async () => {
+    const results = await Promise.allSettled([
+      liveRequest(() => apiClient.get('v1/examinations', { params: { pageNumber: 1, pageSize: 100 } })),
+      liveRequest(() => apiClient.post('v1/evaluations/search', { pageNumber: 1, pageSize: 100 })),
+      liveRequest(() => apiClient.get('v1/results/dashboard')),
+      liveRequest(() => apiClient.get('v1/attendance/admin/students', { params: { date: todayIso() } })),
+      liveRequest(() => apiClient.get('certificates', { params: { status: 'Requested' } })),
+      liveRequest(() => apiClient.get('v1/promotions/eligible')),
+    ]);
+
+    if (results.every((r) => r.status === 'rejected')) {
+      throw results[0].reason;
+    }
+
+    const [examsRes, evalsRes, resultsRes, attRes, certsRes, promoRes] = results;
+    const exams = examsRes.status === 'fulfilled'
+      ? asRows(examsRes.value.data).filter((e) => !/cancel/i.test(String(e.status || '')))
+      : [];
+    const evaluations = evalsRes.status === 'fulfilled' ? asRows(evalsRes.value.data) : [];
+    const resultsData = resultsRes.status === 'fulfilled' ? resultsRes.value.data || {} : {};
+    const certs = certsRes.status === 'fulfilled' ? asRows(certsRes.value.data) : [];
+    const promos = promoRes.status === 'fulfilled' ? asRows(promoRes.value.data) : [];
+    const studentAttendance = attRes.status === 'fulfilled'
+      ? summarizeStudentAttendance(attRes.value.data)
+      : { totalStudents: 0, markedCount: 0, present: 0, absent: 0, halfDay: 0, percentage: 0 };
+
+    const marksPending = evaluations.filter((e) =>
+      /pending|submitted|draft|not/i.test(String(e.evaluationStatus || e.status || ''))
+    );
+    const pendingCerts = certs.filter((c) =>
+      /request|pending/i.test(String(c.status || ''))
+    );
+
+    return {
+      isMock: false,
+      data: {
+        contextLabel: resultsData.contextLabel || '',
+        upcomingExamsCount: exams.length,
+        marksPendingCount: marksPending.length,
+        resultsReadyCount:
+          resultsData.readyCount ?? resultsData.resultsReadyCount ?? asRows(resultsData).length,
+        pendingCertificatesCount: pendingCerts.length || certs.length,
+        promotionEligibleCount: promos.length,
+        studentAttendance,
+        upcomingExams: exams,
+        marksProgress: evaluations,
+        pendingCertificates: pendingCerts.length ? pendingCerts : certs,
+      },
+    };
+  },
 
   // Examinations, Halls & Duties
   getExaminations: () =>
-    withFallback(
-      () => apiClient.get('v1/examinations'),
-      () => [...mockExamCellState.exams]
+    liveRequest(() =>
+      apiClient.get('v1/examinations', { params: { pageNumber: 1, pageSize: 100 } })
     ),
 
   createExamination: (payload) =>
-    withFallback(
-      () => apiClient.post('v1/examinations', payload),
-      () => {
-        const exam = { id: `EX-${Date.now()}`, status: 'Scheduled', ...payload };
-        mockExamCellState.exams.unshift(exam);
-        return exam;
-      }
-    ),
+    liveRequest(() => apiClient.post('v1/examinations', payload)),
 
   getAvailableHalls: () =>
-    withFallback(
-      () => apiClient.get('v1/examinations/available-halls'),
-      () => [...mockExamCellState.halls]
-    ),
+    liveRequest(() => apiClient.get('v1/examinations/available-halls')),
 
   getInvigilationDuties: () =>
-    withFallback(
-      () => apiClient.get('v1/examinations/duties'),
-      () => [...mockExamCellState.duties]
-    ),
+    liveRequest(() => apiClient.get('v1/examinations/duties')),
 
   // Marks Entry & Verification
   getEvaluations: () =>
-    withFallback(
-      () => apiClient.post('v1/evaluations/search', { pageNumber: 1, pageSize: 100 }),
-      () => [...mockExamCellState.evaluations]
-    ),
+    liveRequest(() => apiClient.post('v1/evaluations/search', { pageNumber: 1, pageSize: 100 })),
 
   verifyEvaluation: (evalId) =>
-    withFallback(
-      () => apiClient.post(`v1/evaluations/${encodeURIComponent(evalId)}/verify`),
-      () => {
-        mockExamCellState.evaluations = mockExamCellState.evaluations.map((e) =>
-          e.id === evalId ? { ...e, status: 'VERIFIED' } : e
-        );
-        return { id: evalId, status: 'VERIFIED' };
-      }
-    ),
+    liveRequest(() => apiClient.post(`v1/evaluations/${encodeURIComponent(evalId)}/verify`)),
 
   approveEvaluation: (evalId) =>
-    withFallback(
-      () => apiClient.post(`v1/evaluations/${encodeURIComponent(evalId)}/approve`),
-      () => {
-        mockExamCellState.evaluations = mockExamCellState.evaluations.map((e) =>
-          e.id === evalId ? { ...e, status: 'APPROVED' } : e
-        );
-        return { id: evalId, status: 'APPROVED' };
-      }
-    ),
+    liveRequest(() => apiClient.post(`v1/evaluations/${encodeURIComponent(evalId)}/approve`)),
 
   verifyAllEvaluations: () =>
-    withFallback(
-      () => apiClient.post('v1/evaluations/verify-all'),
-      () => {
-        mockExamCellState.evaluations = mockExamCellState.evaluations.map((e) =>
-          e.status === 'SUBMITTED' ? { ...e, status: 'VERIFIED' } : e
-        );
-        return { success: true };
-      }
-    ),
+    liveRequest(() => apiClient.post('v1/evaluations/verify-all')),
 
   // Results
   getResults: () =>
-    withFallback(
-      () => apiClient.get('v1/results/readiness'),
-      () => [...mockExamCellState.results]
-    ),
+    liveRequest(() => apiClient.get('v1/results/readiness')),
 
   publishResult: (examId) =>
-    withFallback(
-      () => apiClient.post('v1/results/publish', { examinationId: examId }),
-      () => {
-        mockExamCellState.results = mockExamCellState.results.map((r) =>
-          r.id === examId ? { ...r, status: 'Published' } : r
-        );
-        return { success: true };
-      }
-    ),
+    liveRequest(() => apiClient.post('v1/results/publish', { examinationId: examId })),
 
   // Student Attendance & My Attendance
-  getStudentAttendanceOverview: () =>
-    withFallback(
-      () => apiClient.get('v1/attendance/admin/students'),
-      () => ({ ...mockExamCellState.studentAttendance })
-    ),
+  getStudentAttendanceOverview: async () => {
+    const res = await liveRequest(() =>
+      apiClient.get('v1/attendance/admin/students', { params: { date: todayIso() } })
+    );
+    return { data: summarizeStudentAttendance(res.data), isMock: false };
+  },
 
   getMyAttendanceToday: () =>
-    withFallback(
-      () => apiClient.get('v1/staff-attendance/my-today'),
-      () => ({ ...mockExamCellState.myAttendanceToday })
-    ),
+    liveRequest(() => apiClient.get('v1/staff-attendance/my-today')),
 
   punchIn: () =>
-    withFallback(
-      () => apiClient.post('v1/staff-attendance/punch-in', {}),
-      () => {
-        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        mockExamCellState.myAttendanceToday = {
-          ...mockExamCellState.myAttendanceToday,
-          checkedIn: true,
-          checkInTime: now,
-          status: 'Checked In',
-        };
-        return { ...mockExamCellState.myAttendanceToday };
-      }
+    liveRequest(() =>
+      apiClient.post('v1/staff-attendance/punch-in', {
+        verificationMethod: 3,
+        deviceId: 'Mobile App',
+        remarks: 'Exam Cell Mobile Punch In',
+      })
     ),
 
   punchOut: () =>
-    withFallback(
-      () => apiClient.post('v1/staff-attendance/punch-out', {}),
-      () => {
-        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        mockExamCellState.myAttendanceToday = {
-          ...mockExamCellState.myAttendanceToday,
-          checkedIn: false,
-          checkOutTime: now,
-          status: 'Completed',
-        };
-        return { ...mockExamCellState.myAttendanceToday };
-      }
+    liveRequest(() =>
+      apiClient.post('v1/staff-attendance/punch-out', {
+        verificationMethod: 3,
+        deviceId: 'Mobile App',
+        remarks: 'Exam Cell Mobile Punch Out',
+      })
     ),
 
-  getMyAttendanceHistory: () =>
-    withFallback(
-      () => apiClient.get('v1/staff-attendance/my-history'),
-      () => [...mockExamCellState.myAttendanceHistory]
+  getMyAttendanceHistory: (period = 'month') =>
+    liveRequest(() =>
+      apiClient.get('v1/staff-attendance/my-history', { params: { period } })
     ),
 
   // Certificates
   getCertificates: () =>
-    withFallback(
-      () => apiClient.get('certificates'),
-      () => [...mockExamCellState.certificates]
-    ),
+    liveRequest(() => apiClient.get('certificates')),
 
   approveCertificate: (id) =>
-    withFallback(
-      () => apiClient.post(`certificates/${encodeURIComponent(id)}/approve`),
-      () => {
-        mockExamCellState.certificates = mockExamCellState.certificates.map((c) =>
-          c.id === id ? { ...c, status: 'APPROVED' } : c
-        );
-        return { id, status: 'APPROVED' };
-      }
-    ),
+    liveRequest(() => apiClient.post(`certificates/${encodeURIComponent(id)}/approve`)),
 
   issueCertificate: (id) =>
-    withFallback(
-      () => apiClient.post(`certificates/${encodeURIComponent(id)}/issue`),
-      () => {
-        mockExamCellState.certificates = mockExamCellState.certificates.map((c) =>
-          c.id === id ? { ...c, status: 'ISSUED' } : c
-        );
-        return { id, status: 'ISSUED' };
-      }
-    ),
+    liveRequest(() => apiClient.post(`certificates/${encodeURIComponent(id)}/issue`)),
 
   // Promotions
   getEligiblePromotions: () =>
-    withFallback(
-      () => apiClient.get('v1/promotions/eligible'),
-      () => [...mockExamCellState.promotions]
-    ),
+    liveRequest(() => apiClient.get('v1/promotions/eligible')),
 
   promoteStudent: (id) =>
-    withFallback(
-      () => apiClient.post('v1/promotions', { studentIds: [id] }),
-      () => {
-        mockExamCellState.promotions = mockExamCellState.promotions.map((p) =>
-          p.id === id ? { ...p, status: 'PROMOTED' } : p
-        );
-        return { id, status: 'PROMOTED' };
-      }
-    ),
+    liveRequest(() => apiClient.post('v1/promotions', { studentIds: [id] })),
 
   // Holidays & Reports
   getHolidays: () =>
-    withFallback(
-      () => apiClient.get('v1/holidays'),
-      () => [...mockExamCellState.holidays]
-    ),
+    liveRequest(() => apiClient.get('v1/holidays', { params: { page: 1, pageSize: 50 } })),
 
   getReports: () =>
-    withFallback(
-      () => apiClient.get('reports/examinations'),
-      () => [...mockExamCellState.reports]
-    ),
+    liveRequest(() => apiClient.get('reports/examinations')),
 
   // Settings
   getSettings: () =>
-    withFallback(
-      () => apiClient.get('v1/staff/settings'),
-      () => ({ ...mockExamCellState.settings })
-    ),
+    liveRequest(() => apiClient.get('v1/staff/settings')),
 
   updatePreferences: (payload) =>
-    withFallback(
-      () => apiClient.put('v1/staff/settings/preferences', payload),
-      () => {
-        mockExamCellState.settings = { ...mockExamCellState.settings, ...payload };
-        return { ...mockExamCellState.settings };
-      }
-    ),
+    liveRequest(() => apiClient.put('v1/staff/settings/preferences', payload)),
 
   changePassword: (payload) =>
-    withFallback(
-      () => apiClient.post('v1/staff/settings/change-password', payload),
-      () => ({ success: true, message: 'Password updated successfully' })
-    ),
+    liveRequest(() => apiClient.post('v1/staff/settings/change-password', payload)),
 };

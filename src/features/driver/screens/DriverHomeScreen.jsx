@@ -105,8 +105,10 @@ export default function DriverHomeScreen({ navigation }) {
     {
       id: 'route',
       label: "Today's Route",
-      value: dashboard?.routeName || '32 Habsiguda',
-      subtitle: `${dashboard?.routeCode || 'HABSIGUDA-1'} • ${dashboard?.distanceKm || 23.0} km`,
+      value: dashboard?.routeName || '--',
+      subtitle: dashboard?.routeCode
+        ? `${dashboard.routeCode}${dashboard?.distanceKm ? ` • ${dashboard.distanceKm} km` : ''}`
+        : 'Route assignment',
       icon: 'map-outline',
       color: colors.primary,
       onPress: () => navigation.navigate('DriverRoute'),
@@ -114,8 +116,8 @@ export default function DriverHomeScreen({ navigation }) {
     {
       id: 'students',
       label: 'Students Assigned',
-      value: String(dashboard?.totalStudents ?? 12),
-      subtitle: `${dashboard?.pickedUpCount ?? 0} Picked Up • ${dashboard?.pendingCount ?? 12} Pending`,
+      value: String(dashboard?.totalStudents ?? 0),
+      subtitle: `${dashboard?.pickedUpCount ?? 0} Picked Up • ${dashboard?.pendingCount ?? 0} Pending`,
       icon: 'people-outline',
       color: colors.success,
       onPress: () => navigation.navigate('DriverStudentsTab'),
@@ -124,7 +126,7 @@ export default function DriverHomeScreen({ navigation }) {
       id: 'trip',
       label: activeOrNextTrip?.type === 'EVENING' ? 'Evening Trip' : 'Morning Trip',
       value: activeTripStatusLabel,
-      subtitle: activeOrNextTrip?.startTimeLabel || '07:35 AM',
+      subtitle: activeOrNextTrip?.startTimeLabel || activeOrNextTrip?.scheduledTime || '--',
       icon: activeOrNextTrip?.type === 'EVENING' ? 'moon-outline' : 'sunny-outline',
       color: colors.warning,
       onPress: () => navigation.navigate('DriverTripsTab'),
@@ -132,11 +134,11 @@ export default function DriverHomeScreen({ navigation }) {
     {
       id: 'gps',
       label: 'GPS Status',
-      value: dashboard?.gpsStatus || 'Online',
+      value: dashboard?.gpsStatus || 'Offline',
       subtitle:
         alertsCount > 0
           ? `${alertsCount} Active Alert${alertsCount > 1 ? 's' : ''}`
-          : dashboard?.gpsSubtitle || 'Telemetry Synced',
+          : dashboard?.gpsSubtitle || 'Awaiting telemetry',
       icon: 'navigate-outline',
       color: alertsCount > 0 ? colors.danger : colors.success,
       onPress: () => navigation.navigate('DriverGps'),
@@ -161,7 +163,7 @@ export default function DriverHomeScreen({ navigation }) {
         <View style={styles.bannerTop}>
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarInitials}>
-              {(dashboard?.driverName || user?.name || 'PR')
+              {(dashboard?.driverName || user?.name || 'DR')
                 .split(' ')
                 .map((p) => p[0])
                 .join('')
@@ -174,10 +176,10 @@ export default function DriverHomeScreen({ navigation }) {
               <Text style={styles.crewTag}>Certified Transport Crew</Text>
             </View>
             <Text style={styles.driverName}>
-              {dashboard?.driverName || user?.name || 'PENETI RAJESH'}
+              {dashboard?.driverName || user?.name || 'Driver'}
             </Text>
             <Text style={styles.driverIdText}>
-              Driver - {dashboard?.driverId || user?.identifier || 'MNT0030'}
+              Driver - {dashboard?.driverId || user?.identifier || '--'}
             </Text>
           </View>
           <TouchableOpacity
@@ -191,10 +193,11 @@ export default function DriverHomeScreen({ navigation }) {
 
         <View style={styles.assignmentStrip}>
           <Text style={styles.assignmentText}>
-            {dashboard?.assignedVehicle || 'AP39AU2653'} ({dashboard?.vehicleModel || 'Ashok Leyland 45-Seater'})
+            {dashboard?.assignedVehicle || '--'}
+            {dashboard?.vehicleModel ? ` (${dashboard.vehicleModel})` : ''}
           </Text>
           <Text style={styles.crewMetaText}>
-            Attendant: {dashboard?.attendantName || 'Ramesh K'} • Shift: {dashboard?.shift || 'Morning'}
+            Attendant: {dashboard?.attendantName || '--'} • Shift: {dashboard?.shift || '--'}
           </Text>
         </View>
       </Card>

@@ -54,7 +54,7 @@ export default function ExamCellHomeScreen({ navigation }) {
     {
       id: 'exams',
       label: 'Upcoming Exams',
-      value: String(dashboard?.upcomingExamsCount ?? 30),
+      value: String(dashboard?.upcomingExamsCount ?? 0),
       subtitle: 'Active • Scheduled exams',
       icon: 'calendar-outline',
       color: colors.warning,
@@ -63,7 +63,7 @@ export default function ExamCellHomeScreen({ navigation }) {
     {
       id: 'marks',
       label: 'Marks Pending',
-      value: String(dashboard?.marksPendingCount ?? 15),
+      value: String(dashboard?.marksPendingCount ?? 0),
       subtitle: 'Pending evaluations',
       icon: 'create-outline',
       color: colors.primary,
@@ -72,7 +72,7 @@ export default function ExamCellHomeScreen({ navigation }) {
     {
       id: 'results',
       label: 'Results Ready',
-      value: String(dashboard?.resultsReadyCount ?? 9),
+      value: String(dashboard?.resultsReadyCount ?? 0),
       subtitle: 'Ready for publication',
       icon: 'ribbon-outline',
       color: colors.success,
@@ -81,8 +81,8 @@ export default function ExamCellHomeScreen({ navigation }) {
     {
       id: 'certs',
       label: 'Pending Certificates',
-      value: String(dashboard?.pendingCertificatesCount ?? 4),
-      subtitle: `${dashboard?.promotionEligibleCount ?? 51} Promotion Eligible`,
+      value: String(dashboard?.pendingCertificatesCount ?? 0),
+      subtitle: `${dashboard?.promotionEligibleCount ?? 0} Promotion Eligible`,
       icon: 'award-outline',
       color: colors.secondary,
       onPress: () => navigation.navigate('ExamCellCertificates'),
@@ -118,7 +118,10 @@ export default function ExamCellHomeScreen({ navigation }) {
               {getGreeting()}, {user?.name || 'Exam Cell'}!
             </Text>
             <Text style={styles.bannerSub}>
-              Examination Incharge • {dashboard?.contextLabel || 'Main Campus (HQ) • 2026-2027'}
+              Examination Incharge
+              {dashboard?.contextLabel || user?.campusName
+                ? ` • ${dashboard?.contextLabel || user?.campusName}`
+                : ''}
             </Text>
           </View>
         </View>

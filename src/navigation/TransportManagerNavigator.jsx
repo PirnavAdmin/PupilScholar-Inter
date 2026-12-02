@@ -123,7 +123,7 @@ function CustomTransportDrawerContent(props) {
   const { user, logout } = useAuth();
   const activeRouteName = state.routes[state.index]?.name;
 
-  const displayName = user?.name || 'muzan kibutsuzi';
+  const displayName = user?.name || 'Transport Manager';
   const initials = displayName
     .split(' ')
     .map((p) => p[0])
@@ -150,7 +150,7 @@ function CustomTransportDrawerContent(props) {
         </View>
         <View>
           <Text style={styles.brandTitle}>TRANSPORT MANAGER</Text>
-          <Text style={styles.brandSub}>Pirnav College • Fleet Admin</Text>
+          <Text style={styles.brandSub}>{user?.campusName || 'Fleet Administration'}</Text>
         </View>
       </View>
 
@@ -204,7 +204,7 @@ function CustomTransportDrawerContent(props) {
               {displayName}
             </Text>
             <Text style={styles.footerMeta} numberOfLines={1}>
-              Transport Manager • {user?.identifier || 'TM-201'}
+              Transport Manager • {user?.identifier || '--'}
             </Text>
           </View>
         </View>

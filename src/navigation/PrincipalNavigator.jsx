@@ -123,7 +123,7 @@ function CustomPrincipalDrawerContent(props) {
   const { user, logout } = useAuth();
   const activeRouteName = state.routes[state.index]?.name;
 
-  const displayName = user?.name || 'Narayana Minchala';
+  const displayName = user?.name || 'Principal';
   const initials = displayName
     .split(' ')
     .map((p) => p[0])
@@ -146,7 +146,7 @@ function CustomPrincipalDrawerContent(props) {
         </View>
         <View>
           <Text style={styles.brandTitle}>PRINCIPAL PORTAL</Text>
-          <Text style={styles.brandSub}>Main Campus (HQ)</Text>
+          <Text style={styles.brandSub}>{user?.campusName || 'Executive Campus Head'}</Text>
         </View>
       </View>
 

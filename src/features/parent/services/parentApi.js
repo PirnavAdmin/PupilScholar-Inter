@@ -1,4 +1,8 @@
-import apiClient, { API_BASE_URL, unwrapApiData } from '../../../services/api';
+import apiClient, {
+  resolveBackendUrl,
+  resolveMediaUrl,
+  unwrapApiData,
+} from '../../../services/api';
 
 async function liveRequest(requestFn) {
   try {
@@ -15,15 +19,7 @@ async function liveRequest(requestFn) {
 }
 
 export function resolveStudentPhotoUrl(photoPath) {
-  if (!photoPath) return '';
-  const clean = String(photoPath).trim().replace(/\\/g, '/');
-  if (!clean) return '';
-  if (/^https?:\/\//i.test(clean) || clean.startsWith('data:') || clean.startsWith('blob:')) {
-    return clean;
-  }
-  const origin = String(API_BASE_URL || 'http://10.0.2.2:5167/api/').replace(/\/api\/?$/i, '');
-  const normalized = clean.startsWith('/') ? clean : `/${clean}`;
-  return `${origin}${normalized}`;
+  return resolveMediaUrl(photoPath);
 }
 
 export const parentApi = {
@@ -182,7 +178,7 @@ export const parentApi = {
     ),
 
   getCertificateDownloadUrl: (certificateId) =>
-    `${String(API_BASE_URL || 'http://10.0.2.2:5167/api/').replace(/\/?$/, '/')}v1/certificates/download/${encodeURIComponent(certificateId)}`,
+    resolveBackendUrl(`v1/certificates/download/${encodeURIComponent(certificateId)}`),
 
   // Faculty / Staff Directory & Notifications & Settings
   getStaffDirectory: () =>

@@ -120,7 +120,7 @@ function CustomExamCellDrawerContent(props) {
   const { user, logout } = useAuth();
   const activeRouteName = state.routes[state.index]?.name;
 
-  const displayName = user?.name || 'E2E ExamCell';
+  const displayName = user?.name || 'Exam Cell';
   const initials = displayName
     .split(' ')
     .map((p) => p[0])

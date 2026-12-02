@@ -82,9 +82,9 @@ export default function PrincipalProfileSettingsScreen({ onLogout }) {
         <View style={styles.avatarLarge}>
           <Ionicons name="ribbon" size={40} color={colors.white} />
         </View>
-        <Text style={styles.name}>{user?.name || 'Narayana Minchala'}</Text>
+        <Text style={styles.name}>{user?.name || 'Principal'}</Text>
         <Text style={styles.sub}>
-          Principal • Main Campus (HQ)
+          Principal{user?.campusName ? ` • ${user.campusName}` : ''}
         </Text>
         <Badge text="Campus Head" variant="success" style={{ marginTop: spacing.sm }} />
       </Card>
