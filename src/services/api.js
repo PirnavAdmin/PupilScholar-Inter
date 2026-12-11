@@ -176,8 +176,15 @@ export const authApi = {
         user: {
           ...rawUser,
           id: rawUser.id || payload.userId || payload.UserId || cleanIdentifier,
-          identifier: rawUser.employeeId || payload.employeeId || cleanIdentifier,
-          name: rawUser.name || payload.name || payload.Name || cleanIdentifier,
+          studentId:
+            rawUser.studentId ?? rawUser.StudentId ??
+            payload.studentId ?? payload.StudentId ??
+            payload.data?.studentId ?? payload.data?.StudentId ?? null,
+          identifier:
+            rawUser.employeeId || payload.employeeId || payload.EmployeeId || cleanIdentifier,
+          name:
+            rawUser.name || rawUser.fullName || rawUser.FullName ||
+            payload.name || payload.Name || cleanIdentifier,
           email: rawUser.email || payload.email || payload.Email || cleanIdentifier,
           campusId: rawUser.campusId ?? payload.campusId ?? rawUser.CampusId ?? payload.CampusId,
           campusName: rawUser.campusName ?? payload.campusName ?? rawUser.CampusName,
@@ -213,6 +220,14 @@ export const authApi = {
  * Student Endpoints (GET & PUT) - Preserved for Student Portal teammates
  */
 export const studentApi = {
+  getSelfProfile: async () => {
+    const response = await apiClient.get('v1/students/me');
+    return response.data;
+  },
+  updateSelfProfile: async (updatedData) => {
+    const response = await apiClient.put('v1/students/me/profile', updatedData);
+    return response.data;
+  },
   getProfile: async (studentId) => {
     const response = await apiClient.get(`student/${studentId}/profile`);
     return response.data;
