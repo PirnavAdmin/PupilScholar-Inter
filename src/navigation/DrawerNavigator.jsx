@@ -9,6 +9,7 @@ import NoticesScreen from '../features/notices/screens/NoticesScreen';
 import ProfileScreen from '../features/profile/screens/ProfileScreen';
 import AttendanceScreen from '../features/attendance/screens/AttendanceScreen';
 import TimetableScreen from '../features/timetable/screens/TimetableScreen';
+import StudentSyllabusScreen from '../features/exams/screens/StudentSyllabusScreen';
 import { useAuth } from '../context/AuthContext';
 import { colors, spacing, typography, borderRadius } from '../utils/theme';
 
@@ -18,6 +19,7 @@ const MENU_GROUPS = [
   { title: 'STUDENT & ACADEMICS', items: [
     { label: 'Attendance', icon: 'calendar-outline', route: 'Attendance' },
     { label: 'Timetable', icon: 'time-outline', route: 'Timetable' },
+    { label: 'My Syllabus', icon: 'book-outline', route: 'Syllabus' },
     { label: 'Exams & Marks', icon: 'ribbon-outline', route: 'Exams' },
   ] },
   { title: 'SERVICES', items: [
@@ -102,6 +104,7 @@ export default function DrawerNavigator() {
       <Drawer.Screen name="Dashboard" component={BottomTabNavigator} options={{ title: 'PupilScholar-Inter', headerTitle: 'Student Portal', drawerItemStyle: { display: 'none' } }} />
       <Drawer.Screen name="Attendance" component={AttendanceScreen} options={{ title: 'Attendance Records', drawerItemStyle: { display: 'none' } }} />
       <Drawer.Screen name="Timetable" component={TimetableScreen} options={{ title: 'Class Timetable', drawerItemStyle: { display: 'none' } }} />
+      <Drawer.Screen name="Syllabus" component={StudentSyllabusScreen} options={{ title: 'My Syllabus', drawerItemStyle: { display: 'none' } }} />
       <Drawer.Screen name="Exams" component={ExamsScreen} options={{ title: 'Examinations & Marks', drawerItemStyle: { display: 'none' } }} />
       <Drawer.Screen name="Fees" component={FeesScreen} options={{ title: 'Fee Status & Receipts', drawerItemStyle: { display: 'none' } }} />
       <Drawer.Screen name="Notices" component={NoticesScreen} options={{ title: 'Campus Notice Board', drawerItemStyle: { display: 'none' } }} />
