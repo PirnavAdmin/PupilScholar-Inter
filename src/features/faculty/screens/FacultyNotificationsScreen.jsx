@@ -14,29 +14,107 @@ import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
-const TAB_TARGETS = new Set(['HomeTab', 'ClassesTab', 'AttendanceTab', 'MarksTab', 'ProfileTab']);
+const TAB_TARGETS = new Set([
+  'HomeTab',
+  'TimetableTab',
+  'AttendanceTab',
+  'MarksTab',
+  'ProfileTab',
+]);
+
+function resolveNotificationTarget(item) {
+  const url = String(item?.actionUrl || item?.target || '').toLowerCase();
+  const type = String(item?.type || item?.category || '').toLowerCase();
+  const title = String(item?.title || '').toLowerCase();
+
+  if (url.includes('timetable')) return 'TimetableTab';
+  if (url.includes('classes')) return 'FacultyClasses';
+  if (url.includes('student-attendance')) return 'AttendanceTab';
+  if (url.includes('my-attendance') || type.includes('attendance')) return 'FacultyMyAttendance';
+  if (url.includes('marks') || type.includes('evaluation') || title.includes('marks')) {
+    return 'MarksTab';
+  }
+  if (url.includes('exam-duties') || url.includes('duties') || type.includes('duty')) {
+    return 'FacultyExamDuties';
+  }
+  if (url.includes('leave') || type.includes('leave')) return 'FacultyLeave';
+  if (url.includes('payslip') || url.includes('payroll') || type.includes('payroll')) {
+    return 'FacultyPayslips';
+  }
+  if (url.includes('reimbursement') || type.includes('claim')) return 'FacultyReimbursements';
+  if (url.includes('holiday') || type.includes('holiday')) return 'FacultyHolidays';
+  if (url.includes('profile')) return 'ProfileTab';
+  if (url.includes('settings')) return 'FacultySettings';
+  return item?.target || null;
+}
+
+function normalizeNotification(raw, idx) {
+  const id = raw?.notificationId ?? raw?.id ?? `notif-${idx}`;
+  const created = raw?.createdAt || raw?.timestamp;
+  const formattedTime =
+    raw?.timeAgo ||
+    raw?.time ||
+    (created ? new Date(created).toLocaleString() : 'Just now');
+  return {
+    ...raw,
+    id,
+    title: raw?.title || raw?.subject || 'Notification',
+    message: raw?.message || raw?.body || raw?.description || '',
+    time: formattedTime,
+    isRead: Boolean(raw?.isRead ?? raw?.read),
+    target: resolveNotificationTarget(raw),
+  };
+}
 
 function iconForTarget(target) {
   if (target === 'FacultyExamDuties') return 'shield-checkmark-outline';
   if (target === 'MarksTab') return 'create-outline';
   if (target === 'FacultyPayslips') return 'wallet-outline';
   if (target === 'FacultyLeave') return 'calendar-outline';
+  if (target === 'FacultyReimbursements') return 'receipt-outline';
+  if (target === 'TimetableTab') return 'time-outline';
+  if (target === 'FacultyClasses') return 'book-outline';
+  if (target === 'AttendanceTab' || target === 'FacultyMyAttendance') return 'checkbox-outline';
   return 'notifications-outline';
 }
 
 export default function FacultyNotificationsScreen({ navigation }) {
   const { setUnreadNotifications } = useFaculty();
   const [items, setItems] = useState([]);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [serverUnreadCount, setServerUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('All');
 
   const loadNotifications = useCallback(async () => {
     try {
-      const res = await facultyApi.getNotifications();
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setItems(list);
-      setUnreadNotifications(list.filter((n) => !n.isRead).length);
+      const [notifRes, histRes] = await Promise.allSettled([
+        facultyApi.getNotifications({ page: 1, pageSize: 50, unreadOnly: false }),
+        facultyApi.getNotificationHistory(30),
+      ]);
+
+      if (notifRes.status === 'fulfilled') {
+        const res = notifRes.value || {};
+        const rawList = Array.isArray(res.data) ? res.data : [];
+        const normalized = rawList.map(normalizeNotification);
+        setItems(normalized);
+        const unread =
+          typeof res.unreadCount === 'number'
+            ? res.unreadCount
+            : normalized.filter((n) => !n.isRead).length;
+        setServerUnreadCount(unread);
+        setUnreadNotifications(unread);
+      }
+
+      if (histRes.status === 'fulfilled') {
+        const rawHist = Array.isArray(histRes.value?.data)
+          ? histRes.value.data
+          : Array.isArray(histRes.value?.data?.data)
+          ? histRes.value.data.data
+          : [];
+        setHistoryItems(rawHist.map(normalizeNotification));
+      }
     } catch (err) {
       console.warn('Notifications load failed:', err?.message || err);
     } finally {
@@ -49,20 +127,26 @@ export default function FacultyNotificationsScreen({ navigation }) {
     loadNotifications();
   }, [loadNotifications]);
 
+  const unreadCount = useMemo(() => {
+    const localUnread = items.filter((n) => !n.isRead).length;
+    return Math.max(localUnread, serverUnreadCount);
+  }, [items, serverUnreadCount]);
+
   const visibleItems = useMemo(() => {
     if (filter === 'Unread') return items.filter((n) => !n.isRead);
+    if (filter === 'History') return historyItems.length > 0 ? historyItems : items;
     return items;
-  }, [items, filter]);
-
-  const unreadCount = useMemo(() => items.filter((n) => !n.isRead).length, [items]);
+  }, [items, historyItems, filter]);
 
   const handlePressNotification = async (item) => {
-    if (!item.isRead) {
+    if (!item.isRead && item.id) {
       try {
         await facultyApi.markNotificationRead(item.id);
         setItems((prev) => {
           const next = prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n));
-          setUnreadNotifications(next.filter((n) => !n.isRead).length);
+          const remaining = next.filter((n) => !n.isRead).length;
+          setServerUnreadCount(remaining);
+          setUnreadNotifications(remaining);
           return next;
         });
       } catch (err) {
@@ -83,10 +167,17 @@ export default function FacultyNotificationsScreen({ navigation }) {
   };
 
   const handleMarkAllRead = async () => {
-    const unread = items.filter((n) => !n.isRead);
-    if (unread.length === 0) return;
-    await Promise.all(unread.map((u) => facultyApi.markNotificationRead(u.id).catch(() => null)));
+    if (unreadCount === 0) return;
+    try {
+      await facultyApi.markAllNotificationsRead();
+    } catch {
+      const unread = items.filter((n) => !n.isRead);
+      await Promise.all(
+        unread.map((u) => facultyApi.markNotificationRead(u.id).catch(() => null))
+      );
+    }
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setServerUnreadCount(0);
     setUnreadNotifications(0);
   };
 
@@ -107,16 +198,20 @@ export default function FacultyNotificationsScreen({ navigation }) {
         {/* Top Filter & Mark All Read Bar */}
         <View style={styles.topBar}>
           <View style={styles.chipWrap}>
-            {['All', 'Unread'].map((f) => {
-              const active = filter === f;
+            {[
+              { id: 'All', label: `All (${items.length})` },
+              { id: 'Unread', label: `Unread (${unreadCount})` },
+              { id: 'History', label: `History (${historyItems.length || items.length})` },
+            ].map((tab) => {
+              const active = filter === tab.id;
               return (
                 <TouchableOpacity
-                  key={f}
+                  key={tab.id}
                   style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => setFilter(f)}
+                  onPress={() => setFilter(tab.id)}
                 >
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {f === 'Unread' ? `Unread (${unreadCount})` : `All (${items.length})`}
+                    {tab.label}
                   </Text>
                 </TouchableOpacity>
               );
@@ -138,13 +233,15 @@ export default function FacultyNotificationsScreen({ navigation }) {
             <View style={styles.emptyBox}>
               <Ionicons name="notifications-off-outline" size={36} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>You are all caught up</Text>
-              <Text style={styles.emptyText}>No {filter === 'Unread' ? 'unread ' : ''}faculty alerts right now.</Text>
+              <Text style={styles.emptyText}>
+                No {filter === 'Unread' ? 'unread ' : filter === 'History' ? 'historical ' : ''}faculty alerts right now.
+              </Text>
             </View>
           </Card>
         ) : (
           visibleItems.map((item) => (
             <Card
-              key={item.id}
+              key={String(item.id)}
               style={[styles.notifCard, !item.isRead && styles.unreadCard]}
               onPress={() => handlePressNotification(item)}
             >
@@ -180,11 +277,13 @@ const styles = StyleSheet.create({
   container: { padding: spacing.md, paddingBottom: spacing.xxl },
   topBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.xs,
     marginBottom: spacing.md,
   },
-  chipWrap: { flexDirection: 'row', gap: spacing.xs },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: 6,

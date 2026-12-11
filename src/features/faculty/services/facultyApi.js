@@ -1,4 +1,4 @@
-import apiClient, { unwrapApiData } from '../../../services/api';
+import apiClient, { resolveBackendUrl, resolveMediaUrl, unwrapApiData } from '../../../services/api';
 
 async function liveRequest(requestFn) {
   try {
@@ -56,12 +56,52 @@ export const facultyApi = {
       return apiClient.get(`v1/staff/workload/${staffId}`);
     }),
 
+  getPeriodStructuresContext: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/period-structures/context', { params })),
+
+  getPeriods: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/periods', { params })),
+
+  getSubjectAllocations: (staffId, params = {}) =>
+    liveRequest(() => {
+      if (!staffId) throw new Error('Staff ID is required to fetch subject allocations.');
+      return apiClient.get(`v1/staff/${staffId}/subject-allocations`, { params });
+    }),
+
+  getMyPermissions: () =>
+    liveRequest(() => apiClient.get('v1/roles/my-permissions')),
+
+  getStaffPhotoUrl: (staffId, rawPath) => {
+    if (rawPath) return resolveMediaUrl(rawPath);
+    return staffId ? resolveBackendUrl(`/api/v1/staff/${staffId}/photo`) : '';
+  },
+
+  getOfferLetterUrl: (staffId) =>
+    staffId ? resolveBackendUrl(`/api/v1/staff/${staffId}/offer-letter`) : '',
+
+  getProfilePdfUrl: (staffId) =>
+    staffId ? resolveBackendUrl(`/api/v1/staff/${staffId}/profile-pdf`) : '',
+
   // Student Attendance (Daily, Monthly, Defaulters)
   getDailyStudents: (params) =>
     liveRequest(() => apiClient.get('v1/attendance/admin/students', { params })),
 
+  getSectionAttendanceToday: async (params) => {
+    try {
+      return await liveRequest(() => apiClient.get('v1/attendance/admin/students', { params }));
+    } catch {
+      return liveRequest(() => apiClient.get('v1/attendance/students', { params }));
+    }
+  },
+
+  getSectionStudentsRoster: (sectionId) =>
+    liveRequest(() => apiClient.get(`v1/students/section/${sectionId}`)),
+
+  getSectionStudents: (params) =>
+    liveRequest(() => apiClient.get('v1/students', { params: { pageSize: 200, ...params } })),
+
   saveBulkAttendance: (payload) =>
-    liveRequest(() => apiClient.post('v1/attendance/bulk', payload)),
+    liveRequest(() => apiClient.post('v1/attendance/admin/bulk-save', payload)),
 
   getMonthlyReport: (params) =>
     liveRequest(() => apiClient.get('v1/attendance/student-monthly-report', { params })),
@@ -86,11 +126,22 @@ export const facultyApi = {
   getEvaluationStudents: (evalId) =>
     liveRequest(() => apiClient.get(`v1/faculty/evaluations/${evalId}/students`)),
 
-  saveMarksDraft: (evalId, payload) =>
-    liveRequest(() => apiClient.put(`v1/faculty/evaluations/${evalId}/marks`, payload)),
+  saveMarksDraft: async (evalId, payload) => {
+    try {
+      return await liveRequest(() => apiClient.put(`v1/faculty/evaluations/${evalId}/marks`, payload));
+    } catch {
+      return liveRequest(() => apiClient.post(`v1/faculty/evaluations/${evalId}/marks`, payload));
+    }
+  },
+
+  saveMarksBulk: (payload) =>
+    liveRequest(() => apiClient.post('v1/marks/bulk', payload)),
 
   submitMarksEvaluation: (evalId, payload) =>
     liveRequest(() => apiClient.post(`v1/faculty/evaluations/${evalId}/submit`, payload)),
+
+  resubmitMarksEvaluation: (evalId, payload) =>
+    liveRequest(() => apiClient.post(`v1/faculty/evaluations/${evalId}/resubmit`, payload)),
 
   // Exam Duties
   getExamDuties: (staffId) =>
@@ -102,6 +153,12 @@ export const facultyApi = {
 
   confirmExamDuty: (dutyId) =>
     liveRequest(() => apiClient.post(`v1/examinations/duties/${dutyId}/confirm`)),
+
+  getStaffDropdown: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/staff/dropdown', { params })),
+
+  reassignExamDuty: (dutyId, payload) =>
+    liveRequest(() => apiClient.post(`v1/examinations/duties/${dutyId}/reassign`, payload)),
 
   // Self Attendance (My Attendance)
   getMyTodayStatus: () =>
@@ -137,6 +194,12 @@ export const facultyApi = {
   getLeaveCategories: () =>
     liveRequest(() => apiClient.get('v1/leave-categories')),
 
+  getLeaveCategorySummary: () =>
+    liveRequest(() => apiClient.get('v1/leave-categories/summary')),
+
+  createLeaveCategory: (payload) =>
+    liveRequest(() => apiClient.post('v1/leave-categories', payload)),
+
   getMyLeaveHistory: () =>
     liveRequest(() => apiClient.get('v1/staff-attendance/leave/my-history')),
 
@@ -152,8 +215,16 @@ export const facultyApi = {
     ),
 
   // Salary & Payslips
-  getPayslips: (params = {}) =>
-    liveRequest(() => apiClient.get('v1/Payroll/my-payslips', { params })),
+  getPayslips: async (params = {}) => {
+    try {
+      return await liveRequest(() => apiClient.get('v1/Payroll/my-payslips', { params }));
+    } catch {
+      return liveRequest(() => apiClient.get('v1/Payroll/payslips', { params }));
+    }
+  },
+
+  getAllPayrollPayslips: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/Payroll/payslips', { params })),
 
   getPayslipById: (payslipId) =>
     liveRequest(() => apiClient.get(`v1/Payroll/payslips/${payslipId}`)),
@@ -165,9 +236,34 @@ export const facultyApi = {
   submitReimbursementClaim: (payload) =>
     liveRequest(() => apiClient.post('v1/reimbursements', payload)),
 
-  // Holidays
+  // Holidays & Upcoming Dashboard Feeds
   getHolidays: (params = {}) =>
     liveRequest(() => apiClient.get('v1/holidays', { params: { pageSize: 100, ...params } })),
+
+  getHolidaysSummary: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/holidays/summary', { params })),
+
+  getUpcomingHolidays: async (params = {}) => {
+    try {
+      return await liveRequest(() =>
+        apiClient.get('v1/dashboard/upcoming-holidays', { params: { limit: 20, ...params } })
+      );
+    } catch {
+      return liveRequest(() =>
+        apiClient.get('v1/holidays', { params: { pageSize: 20, status: 'Active', ...params } })
+      );
+    }
+  },
+
+  getUpcomingExaminations: async (params = {}) => {
+    try {
+      return await liveRequest(() =>
+        apiClient.get('v1/dashboard/upcoming-examinations', { params })
+      );
+    } catch {
+      return liveRequest(() => apiClient.get('v1/examinations', { params }));
+    }
+  },
 
   // Settings
   getSettings: () => liveRequest(() => apiClient.get('v1/staff/settings')),
@@ -178,10 +274,54 @@ export const facultyApi = {
   changePassword: (payload) =>
     liveRequest(() => apiClient.post('v1/staff/settings/change-password', payload)),
 
-  // Notifications
-  getNotifications: () =>
-    liveRequest(() => apiClient.get('v1/super-admin/notifications')),
+  // Notifications (Standard Staff/User Portal Endpoints)
+  getNotifications: async (params = {}) => {
+    try {
+      const response = await apiClient.get('v1/notifications', {
+        params: { page: 1, pageSize: 50, unreadOnly: false, ...params },
+      });
+      const payload = response.data || {};
+      const list = Array.isArray(payload.data)
+        ? payload.data
+        : Array.isArray(payload.items)
+        ? payload.items
+        : Array.isArray(unwrapApiData(payload))
+        ? unwrapApiData(payload)
+        : [];
+      const unreadCount =
+        typeof payload.unreadCount === 'number'
+          ? payload.unreadCount
+          : list.filter((n) => !n.isRead).length;
+      return { data: list, total: payload.total ?? list.length, unreadCount, isMock: false };
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.Message ||
+        error.message ||
+        'Failed to load notifications';
+      throw new Error(message);
+    }
+  },
 
-  markNotificationRead: (id) =>
-    liveRequest(() => apiClient.post(`v1/super-admin/notifications/${encodeURIComponent(id)}/read`)),
+  getNotificationHistory: (limit = 20) =>
+    liveRequest(() => apiClient.get('v1/notifications/history', { params: { limit } })),
+
+  getUnreadNotificationCount: () =>
+    liveRequest(() => apiClient.get('v1/notifications/unread-count')),
+
+  markNotificationRead: async (id) => {
+    try {
+      return await liveRequest(() => apiClient.put(`v1/notifications/${encodeURIComponent(id)}/read`));
+    } catch {
+      return liveRequest(() => apiClient.post(`v1/notifications/${encodeURIComponent(id)}/read`));
+    }
+  },
+
+  markAllNotificationsRead: async () => {
+    try {
+      return await liveRequest(() => apiClient.put('v1/notifications/read-all'));
+    } catch {
+      return liveRequest(() => apiClient.post('v1/notifications/read-all'));
+    }
+  },
 };

@@ -10,13 +10,16 @@ import {
   SafeAreaView,
   Alert,
   TextInput,
+  Share,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
+import Input from '../../../components/Input';
 import KpiStatCard from '../components/KpiStatCard';
+import SelectSheetModal from '../components/SelectSheetModal';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -24,10 +27,12 @@ import { colors, spacing, typography, borderRadius } from '../../../utils/theme'
 function dutyBadgeVariant(status) {
   switch (status) {
     case 'Today':
+    case 'Pending Confirmation':
       return 'warning';
     case 'Upcoming':
       return 'info';
     case 'Completed':
+    case 'Confirmed':
       return 'success';
     case 'Cancelled':
       return 'danger';
@@ -36,18 +41,48 @@ function dutyBadgeVariant(status) {
   }
 }
 
+function normalizeDuty(d, idx) {
+  return {
+    ...d,
+    id: d.dutyId ?? d.id ?? idx,
+    examName: d.examinationName || d.examName || 'Examination Duty',
+    examCode: d.examCode || d.examinationCode || '',
+    examType: d.examCategory || d.examType || 'Regular',
+    subject: d.subjectName || d.subject || 'Subject',
+    date: d.examDate || d.date || '--',
+    session: d.session || d.shift || '--',
+    venue: d.hallNumber || d.roomName || d.venue || '--',
+    reportingTime: d.reportingTime || '--',
+    status: d.status || 'Upcoming',
+  };
+}
+
 export default function FacultyExamDutiesScreen() {
   const { staffId } = useFaculty();
   const [duties, setDuties] = useState([]);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [selectedDuty, setSelectedDuty] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Reassign state
+  const [reassignDuty, setReassignDuty] = useState(null);
+  const [staffOptions, setStaffOptions] = useState([]);
+  const [selectedStaff, setSelectedStaff] = useState(null);
+  const [reassignReason, setReassignReason] = useState('');
+  const [staffPickerOpen, setStaffPickerOpen] = useState(false);
+  const [reassigning, setReassigning] = useState(false);
+
   const loadDuties = useCallback(async () => {
     try {
       const res = await facultyApi.getExamDuties(staffId);
-      setDuties(Array.isArray(res.data) ? res.data : []);
+      const raw = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.items)
+        ? res.data.items
+        : [];
+      setDuties(raw.map(normalizeDuty));
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load examination duties.');
     }
@@ -69,11 +104,91 @@ export default function FacultyExamDutiesScreen() {
     try {
       await facultyApi.confirmExamDuty(duty.id);
       await loadDuties();
-      Alert.alert('Confirmed', `Invigilation slot for ${duty.examCode} confirmed.`);
+      Alert.alert('Confirmed', `Invigilation slot for ${duty.examCode || duty.examName} confirmed.`);
     } catch (err) {
       Alert.alert('Error', err.message);
     }
   };
+
+  const openReassignModal = async (duty) => {
+    setReassignDuty(duty);
+    setSelectedStaff(null);
+    setReassignReason('');
+    if (staffOptions.length === 0) {
+      try {
+        const res = await facultyApi.getStaffDropdown();
+        const list = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.data?.items)
+          ? res.data.items
+          : [];
+        const opts = list
+          .filter((s) => Number(s.staffId || s.id) !== Number(staffId))
+          .map((s) => ({
+            value: Number(s.staffId || s.id),
+            label:
+              s.fullName ||
+              s.name ||
+              `${s.firstName || ''} ${s.lastName || ''}`.trim() ||
+              `Staff #${s.staffId || s.id}`,
+            subtitle: [s.employeeId, s.department].filter(Boolean).join(' • '),
+          }));
+        setStaffOptions(opts);
+      } catch (err) {
+        Alert.alert('Warning', err?.message || 'Could not load replacement faculty list.');
+      }
+    }
+  };
+
+  const submitReassign = async () => {
+    if (!reassignDuty || !selectedStaff) {
+      Alert.alert('Validation', 'Please select a replacement faculty member.');
+      return;
+    }
+    setReassigning(true);
+    try {
+      await facultyApi.reassignExamDuty(reassignDuty.id, {
+        newStaffId: selectedStaff.value,
+        reason: reassignReason.trim() || 'Requested reassignment via Faculty Mobile App',
+      });
+      setReassignDuty(null);
+      await loadDuties();
+      Alert.alert('Reassigned', `Duty reassigned to ${selectedStaff.label}.`);
+    } catch (err) {
+      Alert.alert('Reassign Failed', err?.message || 'Could not reassign exam duty.');
+    } finally {
+      setReassigning(false);
+    }
+  };
+
+  const handleShareSlip = async (duty) => {
+    try {
+      await Share.share({
+        title: `Invigilation Duty Slip - ${duty.examName}`,
+        message: [
+          'INVIGILATION DUTY SLIP',
+          `Exam: ${duty.examName} (${duty.examCode})`,
+          `Category: ${duty.examType}`,
+          `Subject: ${duty.subject}`,
+          `Date & Session: ${duty.date} • ${duty.session}`,
+          `Reporting Time: ${duty.reportingTime}`,
+          `Venue / Hall: ${duty.venue}`,
+          `Role: ${duty.role || 'Invigilator'}`,
+          `Status: ${duty.status}`,
+        ].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Share Failed', err?.message || 'Could not open share sheet.');
+    }
+  };
+
+  const categories = useMemo(() => {
+    const set = new Set(['All']);
+    duties.forEach((d) => {
+      if (d.examType) set.add(d.examType);
+    });
+    return Array.from(set);
+  }, [duties]);
 
   const stats = useMemo(() => ({
     total: duties.length,
@@ -85,14 +200,15 @@ export default function FacultyExamDutiesScreen() {
   const filtered = useMemo(() => {
     return duties.filter((d) => {
       if (activeFilter !== 'All' && d.status !== activeFilter) return false;
+      if (categoryFilter !== 'All' && d.examType !== categoryFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
-        const hay = `${d.examName} ${d.examCode} ${d.subject} ${d.venue}`.toLowerCase();
+        const hay = `${d.examName} ${d.examCode} ${d.subject} ${d.venue} ${d.examType}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [duties, activeFilter, search]);
+  }, [duties, activeFilter, categoryFilter, search]);
 
   return (
     <View style={styles.container}>
@@ -119,7 +235,7 @@ export default function FacultyExamDutiesScreen() {
         </View>
 
         <View style={styles.filterRow}>
-          {['All', 'Today', 'Upcoming', 'Completed'].map((tab) => {
+          {['All', 'Today', 'Upcoming', 'Completed', 'Cancelled'].map((tab) => {
             const active = activeFilter === tab;
             return (
               <TouchableOpacity
@@ -133,31 +249,60 @@ export default function FacultyExamDutiesScreen() {
           })}
         </View>
 
-        {filtered.map((d) => (
-          <Card key={d.id} style={styles.card} padding={spacing.md} onPress={() => setSelectedDuty(d)}>
-            <View style={styles.cardHead}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.examCode}>{d.examCode} • {d.examType || 'Exam'}</Text>
-                <Text style={styles.examName}>{d.examName}</Text>
-              </View>
-              <Badge text={d.status} variant={dutyBadgeVariant(d.status)} />
-            </View>
-            <Text style={styles.subjectText}>{d.subject}</Text>
-            <View style={styles.metaList}>
-              <Text style={styles.metaItem}>📅 {d.date} • {d.session}</Text>
-              <Text style={styles.metaItem}>⏰ Reporting: {d.reportingTime}</Text>
-              <Text style={styles.metaItem}>📍 {d.venue} ({d.role || 'Invigilator'})</Text>
-            </View>
-            <View style={styles.cardActions}>
-              <Button title="SOPs & Details" variant="outline" size="sm" style={{ flex: 1 }} onPress={() => setSelectedDuty(d)} />
-              {d.status === 'Pending Confirmation' && (
-                <Button title="Confirm" variant="success" size="sm" style={{ flex: 1 }} onPress={() => handleConfirm(d)} />
-              )}
-            </View>
+        {categories.length > 1 && (
+          <View style={styles.catRow}>
+            {categories.map((cat) => {
+              const active = categoryFilter === cat;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                  onPress={() => setCategoryFilter(cat)}
+                >
+                  <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {filtered.length === 0 ? (
+          <Card padding={spacing.lg} style={{ alignItems: 'center' }}>
+            <Ionicons name="ribbon-outline" size={32} color={colors.textMuted} />
+            <Text style={[styles.examName, { marginTop: spacing.xs }]}>No Exam Duties Found</Text>
           </Card>
-        ))}
+        ) : (
+          filtered.map((d) => (
+            <Card key={d.id} style={styles.card} padding={spacing.md} onPress={() => setSelectedDuty(d)}>
+              <View style={styles.cardHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.examCode}>{d.examCode || '--'} • {d.examType}</Text>
+                  <Text style={styles.examName}>{d.examName}</Text>
+                </View>
+                <Badge text={d.status} variant={dutyBadgeVariant(d.status)} />
+              </View>
+              <Text style={styles.subjectText}>{d.subject}</Text>
+              <View style={styles.metaList}>
+                <Text style={styles.metaItem}>Date: {d.date} • {d.session}</Text>
+                <Text style={styles.metaItem}>Reporting: {d.reportingTime}</Text>
+                <Text style={styles.metaItem}>Venue: {d.venue} ({d.role || 'Invigilator'})</Text>
+              </View>
+              <View style={styles.cardActions}>
+                <Button title="Details" variant="outline" size="sm" style={{ flex: 1 }} onPress={() => setSelectedDuty(d)} />
+                <Button title="Duty Slip" variant="outline" size="sm" style={{ flex: 1 }} onPress={() => handleShareSlip(d)} />
+                {d.status === 'Pending Confirmation' && (
+                  <Button title="Confirm" variant="success" size="sm" style={{ flex: 1 }} onPress={() => handleConfirm(d)} />
+                )}
+                {d.status !== 'Completed' && d.status !== 'Cancelled' && (
+                  <Button title="Reassign" variant="secondary" size="sm" style={{ flex: 1 }} onPress={() => openReassignModal(d)} />
+                )}
+              </View>
+            </Card>
+          ))
+        )}
       </ScrollView>
 
+      {/* Duty Detail Modal */}
       <Modal visible={Boolean(selectedDuty)} transparent animationType="slide" onRequestClose={() => setSelectedDuty(null)}>
         <View style={styles.modalBackdrop}>
           <SafeAreaView style={styles.modalSheet}>
@@ -184,10 +329,65 @@ export default function FacultyExamDutiesScreen() {
                   {i + 1}. {sop}
                 </Text>
               ))}
+              <Button
+                title="Share Official Duty Slip"
+                variant="outline"
+                style={{ marginTop: spacing.md }}
+                onPress={() => selectedDuty && handleShareSlip(selectedDuty)}
+              />
             </ScrollView>
           </SafeAreaView>
         </View>
       </Modal>
+
+      {/* Reassign Duty Modal */}
+      <Modal visible={Boolean(reassignDuty)} transparent animationType="slide" onRequestClose={() => setReassignDuty(null)}>
+        <View style={styles.modalBackdrop}>
+          <SafeAreaView style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Reassign Duty</Text>
+                <Text style={styles.examCode}>{reassignDuty?.examName} • {reassignDuty?.date}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setReassignDuty(null)}>
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+              <TouchableOpacity style={styles.selectBox} onPress={() => setStaffPickerOpen(true)}>
+                <Text style={styles.selectLabel}>Replacement Faculty</Text>
+                <View style={styles.selectInner}>
+                  <Text style={styles.selectVal}>
+                    {selectedStaff?.label || 'Tap to choose staff member'}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color={colors.primary} />
+                </View>
+              </TouchableOpacity>
+              <Input
+                label="Reason for Reassignment"
+                value={reassignReason}
+                onChangeText={setReassignReason}
+                placeholder="e.g. Scheduling conflict / Academic emergency"
+              />
+              <Button
+                title="Confirm Reassignment"
+                variant="primary"
+                loading={reassigning}
+                onPress={submitReassign}
+              />
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
+      <SelectSheetModal
+        visible={staffPickerOpen}
+        title="Select Replacement Staff"
+        options={staffOptions}
+        selectedValue={selectedStaff?.value}
+        onSelect={setSelectedStaff}
+        onClose={() => setStaffPickerOpen(false)}
+      />
     </View>
   );
 }
@@ -218,10 +418,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   searchInput: { flex: 1, fontSize: 14, color: colors.text },
-  filterRow: { flexDirection: 'row', gap: 6, marginBottom: spacing.md },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.xs },
   chip: {
-    flex: 1,
-    paddingVertical: spacing.xs + 3,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
     borderRadius: borderRadius.sm,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -231,6 +431,18 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
   chipTextActive: { color: colors.white },
+  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md },
+  catChip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  catChipActive: { backgroundColor: colors.secondary, borderColor: colors.secondary },
+  catText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
+  catTextActive: { color: colors.white },
   card: { marginBottom: spacing.sm },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   examCode: { fontSize: 11, fontWeight: '700', color: colors.secondary },
@@ -238,7 +450,19 @@ const styles = StyleSheet.create({
   subjectText: { fontSize: 14, fontWeight: '600', color: colors.primary, marginTop: spacing.xs },
   metaList: { marginTop: spacing.xs + 2, gap: 3 },
   metaItem: { fontSize: 12, color: colors.textSecondary },
-  cardActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.md },
+  selectBox: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    marginBottom: spacing.md,
+  },
+  selectLabel: { ...typography.caption, color: colors.textSecondary, marginBottom: 2 },
+  selectInner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectVal: { ...typography.body, fontWeight: '600', color: colors.text, flex: 1 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: borderRadius.xl, borderTopRightRadius: borderRadius.xl, maxHeight: '82%' },
   modalHead: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },

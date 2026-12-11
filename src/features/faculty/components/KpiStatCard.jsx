@@ -8,19 +8,30 @@ export default function KpiStatCard({
   title,
   value,
   subtitle,
+  badge,
   icon = 'stats-chart-outline',
   color = colors.primary,
+  fullWidth = false,
   onPress,
 }) {
   return (
-    <Card style={styles.card} padding={spacing.md} onPress={onPress}>
+    <Card style={[styles.card, fullWidth && styles.cardFull]} padding={spacing.md} onPress={onPress}>
       <View style={styles.topRow}>
         <View style={[styles.iconWrap, { backgroundColor: color + '1A' }]}>
           <Ionicons name={icon} size={20} color={color} />
         </View>
-        <Text style={[styles.value, { color }]} numberOfLines={1}>
-          {value}
-        </Text>
+        <View style={styles.rightWrap}>
+          {badge ? (
+            <View style={[styles.badgePill, { backgroundColor: color + '14' }]}>
+              <Text style={[styles.badgeText, { color }]} numberOfLines={1}>
+                {badge}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={[styles.value, { color }]} numberOfLines={1}>
+            {value}
+          </Text>
+        </View>
       </View>
       <Text style={styles.title} numberOfLines={1}>
         {title}
@@ -39,6 +50,9 @@ const styles = StyleSheet.create({
     width: '48.2%',
     marginVertical: spacing.xs,
   },
+  cardFull: {
+    width: '100%',
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -51,6 +65,22 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  rightWrap: {
+    alignItems: 'flex-end',
+    flexShrink: 1,
+    marginLeft: spacing.xs,
+  },
+  badgePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: borderRadius.full,
+    marginBottom: 2,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   value: {
     fontSize: 20,

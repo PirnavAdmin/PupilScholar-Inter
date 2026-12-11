@@ -26,6 +26,50 @@ import { colors, spacing, typography, borderRadius } from '../../../utils/theme'
 
 const LOCKED_EVAL_STATUSES = new Set(['VERIFIED', 'APPROVED', 'PUBLISHED']);
 
+const unwrapList = (raw, keys = []) => {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    for (const k of ['items', 'data', 'records', 'students', ...keys]) {
+      if (Array.isArray(raw[k])) return raw[k];
+    }
+  }
+  return [];
+};
+
+const normalizeEvaluation = (ev, idx) => ({
+  ...ev,
+  evaluationId: ev?.evaluationId ?? ev?.id ?? `eval-${idx}`,
+  examinationId: Number(ev?.examinationId ?? ev?.examId ?? 0),
+  sectionId: Number(ev?.sectionId ?? 0),
+  subjectId: Number(ev?.subjectId ?? 0),
+  examName:
+    ev?.examinationName ||
+    ev?.examName ||
+    ev?.title ||
+    `Exam #${ev?.examinationId ?? ev?.examId ?? '--'}`,
+  section: ev?.sectionName || ev?.section || `Section #${ev?.sectionId ?? '--'}`,
+  subjectName: ev?.subjectName || `Subject #${ev?.subjectId ?? '--'}`,
+  rejectionReason: ev?.rejectionReason || ev?.adminRemarks || '',
+});
+
+const isExamMatchingGroup = (exam, groupName) => {
+  if (!groupName || groupName === 'All') return true;
+  const g = groupName.trim().toLowerCase();
+  const hay = [
+    exam.groupName,
+    exam.academicLevelName,
+    exam.programName,
+    exam.examName,
+    exam.name,
+    exam.examCode,
+    Array.isArray(exam.groupNames) ? exam.groupNames.join(' ') : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return !hay || hay.includes(g) || exam.isGeneral;
+};
+
 function statusBadgeVariant(status) {
   const s = String(status || '').toUpperCase();
   if (s === 'APPROVED' || s === 'PUBLISHED') return 'success';
@@ -34,21 +78,25 @@ function statusBadgeVariant(status) {
   return 'warning';
 }
 
-export default function FacultyMarksScreen() {
+export default function FacultyMarksScreen({ route }) {
   const { staffId } = useFaculty();
   const [activeTab, setActiveTab] = useState('entry'); // 'entry' | 'report'
 
   // Context options
+  const [groups, setGroups] = useState([]);
   const [sections, setSections] = useState([]);
   const [exams, setExams] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
+  const [completedOnly, setCompletedOnly] = useState(true);
 
+  const [selectedGroup, setSelectedGroup] = useState(null);
   const [selectedSection, setSelectedSection] = useState(null);
   const [selectedExam, setSelectedExam] = useState(null);
   const [selectedSubject, setSelectedSubject] = useState(null);
+  const [activeEvaluation, setActiveEvaluation] = useState(null);
 
-  const [pickerType, setPickerType] = useState(null); // 'section' | 'exam' | 'subject'
+  const [pickerType, setPickerType] = useState(null); // 'group' | 'section' | 'exam' | 'subject'
   const [rows, setRows] = useState([]);
   const [evalStatus, setEvalStatus] = useState('NOT STARTED');
   const [rejectionNote, setRejectionNote] = useState('');
@@ -57,24 +105,42 @@ export default function FacultyMarksScreen() {
 
   // Report filter & results modal
   const [reportFilter, setReportFilter] = useState('ALL');
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportExamFilter, setReportExamFilter] = useState('ALL');
   const [viewEval, setViewEval] = useState(null);
+  const [viewEvalLoading, setViewEvalLoading] = useState(false);
 
   const loadBootstrap = useCallback(async () => {
     try {
-      const [ttRes, exRes, evalRes] = await Promise.all([
+      const [ttRes, allocRes, exRes, evalRes] = await Promise.allSettled([
         facultyApi.getTimetable(staffId),
+        facultyApi.getSubjectAllocations(staffId),
         facultyApi.getExaminations(),
         facultyApi.getEvaluations(staffId),
       ]);
-      const slots = Array.isArray(ttRes.data) ? ttRes.data : [];
+      const ttSlots = ttRes.status === 'fulfilled' ? unwrapList(ttRes.value?.data) : [];
+      const allocSlots = allocRes.status === 'fulfilled' ? unwrapList(allocRes.value?.data) : [];
+      const slots = [...ttSlots, ...allocSlots];
+
+      const grpMap = new Map();
+      grpMap.set('All', { value: 'All', label: 'All Groups / Streams', subtitle: 'All assigned sections' });
       const secMap = new Map();
       const subMap = new Map();
       slots.forEach((s) => {
+        const gName = s.groupName || s.programName || s.academicLevelName || '';
+        if (gName && !grpMap.has(gName)) {
+          grpMap.set(gName, {
+            value: gName,
+            label: gName,
+            subtitle: s.academicLevelName || 'Group / Stream',
+          });
+        }
         if (s.sectionId && !secMap.has(Number(s.sectionId))) {
           secMap.set(Number(s.sectionId), {
             value: Number(s.sectionId),
             label: s.sectionName || `Section #${s.sectionId}`,
-            subtitle: `${s.groupName || ''} • ${s.academicLevelName || ''}`,
+            subtitle: [s.groupName, s.academicLevelName].filter(Boolean).join(' • '),
+            groupName: gName,
           });
         }
         if (s.subjectId && !subMap.has(Number(s.subjectId))) {
@@ -85,27 +151,58 @@ export default function FacultyMarksScreen() {
           });
         }
       });
+
+      const grpList = Array.from(grpMap.values());
       const secList = Array.from(secMap.values());
       const subList = Array.from(subMap.values());
-      const exList = (Array.isArray(exRes.data) ? exRes.data : []).map((e) => ({
+
+      const rawEvalData = evalRes.status === 'fulfilled' ? evalRes.value?.data : null;
+      const evalArr = Array.isArray(rawEvalData)
+        ? rawEvalData
+        : rawEvalData && typeof rawEvalData === 'object' && (rawEvalData.evaluationId || rawEvalData.id)
+        ? [rawEvalData]
+        : unwrapList(rawEvalData, ['evaluations']);
+      const normalizedEvals = evalArr.map(normalizeEvaluation);
+
+      // Enrich section & subject maps from evaluations if missing in timetable
+      normalizedEvals.forEach((ev) => {
+        if (ev.sectionId && !secMap.has(ev.sectionId)) {
+          secMap.set(ev.sectionId, { value: ev.sectionId, label: ev.section, subtitle: '' });
+        }
+        if (ev.subjectId && !subMap.has(ev.subjectId)) {
+          subMap.set(ev.subjectId, { value: ev.subjectId, label: ev.subjectName, subtitle: '' });
+        }
+      });
+
+      const exRaw = exRes.status === 'fulfilled' ? unwrapList(exRes.value?.data, ['examinations']) : [];
+      const exList = exRaw.map((e) => ({
         ...e,
         value: Number(e.examinationId || e.id),
-        label: e.examName || e.name,
-        subtitle: `${e.examCode || ''} • ${e.examMode || 'REGULAR'}`,
+        label: e.examName || e.name || `Exam #${e.examinationId || e.id}`,
+        subtitle: `${e.examCode || ''} • ${e.examMode || 'REGULAR'} • ${e.status || 'Scheduled'}`,
       }));
 
-      setSections(secList);
-      setSubjects(subList);
+      setGroups(grpList);
+      setSections(Array.from(secMap.values()));
+      setSubjects(Array.from(subMap.values()));
       setExams(exList);
-      setEvaluations(Array.isArray(evalRes.data) ? evalRes.data : []);
+      setEvaluations(normalizedEvals);
 
-      if (!selectedSection && secList.length > 0) setSelectedSection(secList[0]);
-      if (!selectedExam && exList.length > 0) setSelectedExam(exList[0]);
-      if (!selectedSubject && subList.length > 0) setSelectedSubject(subList[0]);
+      const routeSecId = route?.params?.sectionId ? Number(route.params.sectionId) : null;
+      const routeSec = routeSecId ? secList.find((s) => s.value === routeSecId) : null;
+
+      setSelectedGroup((prev) => prev || grpList[0] || null);
+      setSelectedSection((prev) => routeSec || prev || secList[0] || null);
+      setSelectedSubject((prev) => prev || subList[0] || null);
+      setSelectedExam((prev) => {
+        if (prev) return prev;
+        const comp = exList.find((e) => String(e.status || '').toUpperCase() === 'COMPLETED');
+        return comp || exList[0] || null;
+      });
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load marks context.');
     }
-  }, [staffId, selectedSection, selectedExam, selectedSubject]);
+  }, [staffId, route?.params?.sectionId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -113,15 +210,37 @@ export default function FacultyMarksScreen() {
     }, [loadBootstrap])
   );
 
+  const visibleSections = useMemo(() => {
+    if (!selectedGroup || selectedGroup.value === 'All') return sections;
+    return sections.filter((s) => !s.groupName || s.groupName === selectedGroup.value);
+  }, [sections, selectedGroup]);
+
+  const visibleExams = useMemo(() => {
+    const byGroup = exams.filter((e) => isExamMatchingGroup(e, selectedGroup?.value));
+    const pool = byGroup.length > 0 ? byGroup : exams;
+    if (!completedOnly) return pool;
+    const comp = pool.filter((e) => String(e.status || '').toUpperCase() === 'COMPLETED');
+    return comp.length > 0 ? comp : pool;
+  }, [exams, selectedGroup, completedOnly]);
+
   const isObjective = useMemo(() => {
-    return String(selectedExam?.examMode || '').toUpperCase() === 'OBJECTIVE';
-  }, [selectedExam]);
+    const mode = activeEvaluation?.mode || selectedExam?.examMode || '';
+    return String(mode).toUpperCase() === 'OBJECTIVE';
+  }, [activeEvaluation, selectedExam]);
 
   const examConfig = useMemo(() => {
-    const maxTheory = Number(selectedExam?.maxTheory ?? 75);
-    const maxInternal = Number(selectedExam?.maxInternal ?? 25);
-    const maxPractical = Number(selectedExam?.maxPractical ?? 0);
-    const maxTotal = Number(selectedExam?.maxTotal ?? (isObjective ? 100 : maxTheory + maxInternal + maxPractical));
+    const src = activeEvaluation || {};
+    const maxTotalRaw = Number(src.maxMarks ?? selectedExam?.maxTotal ?? selectedExam?.maxMarks ?? 0);
+    const maxInternal = Number(src.internalMax ?? selectedExam?.maxInternal ?? 0);
+    const maxPractical = Number(src.practicalMax ?? selectedExam?.maxPractical ?? 0);
+    let maxTheory = Number(src.theoryMax ?? selectedExam?.maxTheory ?? 0);
+    if (!isObjective && maxTheory === 0 && maxInternal === 0 && maxPractical === 0) {
+      maxTheory = maxTotalRaw || 100;
+    }
+    const maxTotal =
+      maxTotalRaw ||
+      (isObjective ? 100 : maxTheory + maxInternal + maxPractical) ||
+      100;
     return {
       isObjective,
       maxTheory,
@@ -132,44 +251,100 @@ export default function FacultyMarksScreen() {
       showPractical: !isObjective && maxPractical > 0,
       showTheory: !isObjective,
     };
-  }, [selectedExam, isObjective]);
+  }, [activeEvaluation, selectedExam, isObjective]);
+
+  const mapStudentRows = useCallback(
+    (list, cfgMaxTotal) =>
+      list.map((s, idx) => {
+        const absent = Boolean(s.isAbsent ?? s.absent);
+        const total = Number(s.totalMarks ?? s.totalScore ?? s.obtainedMarks ?? 0);
+        const denom = cfgMaxTotal || 100;
+        return {
+          studentId: s.studentId ?? s.id ?? idx,
+          rollNo: s.rollNo || s.rollNumber || '--',
+          name: s.studentName || s.name || s.fullName || 'Student',
+          internal:
+            s.internalMarks !== undefined && s.internalMarks !== null
+              ? String(s.internalMarks)
+              : String(s.internal ?? ''),
+          practical:
+            s.practicalMarks !== undefined && s.practicalMarks !== null
+              ? String(s.practicalMarks)
+              : String(s.practical ?? ''),
+          theory:
+            s.theoryMarks !== undefined && s.theoryMarks !== null
+              ? String(s.theoryMarks)
+              : String(s.theory ?? ''),
+          obtainedMarks:
+            s.obtainedMarks !== undefined && s.obtainedMarks !== null
+              ? String(s.obtainedMarks)
+              : '',
+          totalScore: absent ? 0 : total,
+          percentage: absent ? '0.00%' : `${((total / denom) * 100).toFixed(2)}%`,
+          absent,
+          remarks: s.remarks || '',
+        };
+      }),
+    []
+  );
 
   const loadEntryRows = useCallback(async () => {
     if (!selectedSection || !selectedExam || !selectedSubject) return;
-    const evalId = `${selectedSubject.value}_${selectedSection.value}_${selectedExam.value}`;
-    const existing = evaluations.find((e) => e.evaluationId === evalId);
+    const matchedEval = evaluations.find(
+      (e) =>
+        Number(e.examinationId) === Number(selectedExam.value) &&
+        Number(e.sectionId) === Number(selectedSection.value) &&
+        Number(e.subjectId) === Number(selectedSubject.value)
+    );
+    setActiveEvaluation(matchedEval || null);
 
-    if (existing && Array.isArray(existing.rows) && existing.rows.length > 0) {
-      setRows(existing.rows.map((r) => ({ ...r })));
-      setEvalStatus(existing.status || 'DRAFT');
-      setRejectionNote(existing.status === 'REJECTED' ? existing.adminRemarks || '' : '');
-      return;
+    if (matchedEval?.evaluationId && typeof matchedEval.evaluationId === 'number') {
+      try {
+        const res = await facultyApi.getEvaluationStudents(matchedEval.evaluationId);
+        const data = res?.data || {};
+        const mergedEval = { ...matchedEval, ...data };
+        setActiveEvaluation(mergedEval);
+        const list = Array.isArray(data.students)
+          ? data.students
+          : Array.isArray(data)
+          ? data
+          : [];
+        if (list.length > 0) {
+          const maxT = Number(mergedEval.maxMarks || selectedExam.maxTotal || 100);
+          setRows(mapStudentRows(list, maxT));
+          setEvalStatus(mergedEval.status || 'DRAFT');
+          setRejectionNote(
+            String(mergedEval.status || '').toUpperCase() === 'REJECTED'
+              ? mergedEval.rejectionReason || mergedEval.adminRemarks || ''
+              : ''
+          );
+          return;
+        }
+      } catch (err) {
+        console.warn('getEvaluationStudents fallback:', err?.message || err);
+      }
     }
 
     try {
-      const stuRes = await facultyApi.getDailyStudents({ sectionId: selectedSection.value });
-      const list = Array.isArray(stuRes.data) ? stuRes.data : [];
-      setRows(
-        list.map((s) => ({
-          studentId: s.studentId,
-          rollNo: s.rollNo,
-          name: s.name,
-          internal: '',
-          practical: '',
-          theory: '',
-          obtainedMarks: '',
-          totalScore: 0,
-          percentage: '0.00%',
-          absent: false,
-          remarks: '',
-        }))
+      let stuRes = await facultyApi
+        .getSectionStudentsRoster(selectedSection.value)
+        .catch(() => null);
+      let list = unwrapList(stuRes?.data);
+      if (list.length === 0) {
+        stuRes = await facultyApi.getDailyStudents({ sectionId: selectedSection.value });
+        list = unwrapList(stuRes?.data);
+      }
+      setRows(mapStudentRows(list, Number(selectedExam.maxTotal || 100)));
+      setEvalStatus(matchedEval?.status || 'NOT STARTED');
+      setRejectionNote(
+        String(matchedEval?.status || '').toUpperCase() === 'REJECTED'
+          ? matchedEval?.rejectionReason || ''
+          : ''
       );
-      setEvalStatus('NOT STARTED');
-      setRejectionNote('');
     } catch (err) {
-      Alert.alert('Error', err.message);
+      Alert.alert('Error', err.message || 'Could not load students for marks entry.');
     }
-  }, [selectedSection, selectedExam, selectedSubject, evaluations]);
+  }, [selectedSection, selectedExam, selectedSubject, evaluations, mapStudentRows]);
 
   useEffect(() => {
     loadEntryRows();
@@ -237,27 +412,66 @@ export default function FacultyMarksScreen() {
 
   const handleSave = async (submit = false) => {
     if (!selectedSection || !selectedExam || !selectedSubject || rows.length === 0) return;
-    const evalId = `${selectedSubject.value}_${selectedSection.value}_${selectedExam.value}`;
+    const numericEvalId =
+      typeof activeEvaluation?.evaluationId === 'number'
+        ? activeEvaluation.evaluationId
+        : Number(activeEvaluation?.evaluationId) || null;
     setSaving(true);
     try {
-      const payload = {
-        evaluationId: evalId,
+      const studentsPayload = rows.map((r) => ({
+        studentId: r.studentId,
+        internalMarks: examConfig.showInternal ? Number(r.internal || 0) : 0,
+        practicalMarks: examConfig.showPractical ? Number(r.practical || 0) : 0,
+        theoryMarks: examConfig.showTheory ? Number(r.theory || 0) : 0,
+        obtainedMarks: Number(r.totalScore || 0),
+        totalMarks: Number(r.totalScore || 0),
+        isAbsent: Boolean(r.absent),
+        remarks: r.remarks || '',
+      }));
+
+      const draftPayload = {
+        evaluationId: numericEvalId,
         subjectId: selectedSubject.value,
-        subjectName: selectedSubject.label,
         sectionId: selectedSection.value,
-        sectionName: selectedSection.label,
-        examId: selectedExam.value,
-        examName: selectedExam.label,
-        mode: examConfig.isObjective ? 'OBJECTIVE' : 'REGULAR',
-        maxMarks: examConfig.maxTotal,
-        rows,
+        examinationId: selectedExam.value,
+        students: studentsPayload,
       };
+
       if (submit) {
-        await facultyApi.submitMarksEvaluation(evalId, payload);
+        await facultyApi
+          .saveMarksBulk({
+            evaluationId: numericEvalId || undefined,
+            examinationId: selectedExam.value,
+            sectionId: selectedSection.value,
+            subjectId: selectedSubject.value,
+            marks: studentsPayload.map((st) => ({
+              ...st,
+              examinationId: selectedExam.value,
+              sectionId: selectedSection.value,
+              subjectId: selectedSubject.value,
+            })),
+          })
+          .catch(() => null);
+
+        if (numericEvalId) {
+          await facultyApi.saveMarksDraft(numericEvalId, draftPayload);
+          if (String(evalStatus || '').toUpperCase() === 'REJECTED') {
+            await facultyApi.resubmitMarksEvaluation(numericEvalId, draftPayload);
+          } else {
+            await facultyApi.submitMarksEvaluation(numericEvalId, draftPayload);
+          }
+        }
         setEvalStatus('SUBMITTED');
         Alert.alert('Submitted', 'Marks submitted for Admin verification.');
       } else {
-        await facultyApi.saveMarksDraft(evalId, payload);
+        if (!numericEvalId) {
+          Alert.alert(
+            'Evaluation Not Assigned',
+            'No evaluation draft slot was returned for this exam/section/subject combination.'
+          );
+          return;
+        }
+        await facultyApi.saveMarksDraft(numericEvalId, draftPayload);
         setEvalStatus('DRAFT');
         Alert.alert('Draft Saved', 'Marks draft saved successfully.');
       }
@@ -269,10 +483,62 @@ export default function FacultyMarksScreen() {
     }
   };
 
+  const handleOpenViewResults = async (ev) => {
+    setViewEval({ ...ev, rows: ev.rows || [] });
+    if (ev.rows?.length || !ev.evaluationId) return;
+    setViewEvalLoading(true);
+    try {
+      const res = await facultyApi.getEvaluationStudents(ev.evaluationId);
+      const data = res?.data || {};
+      const list = Array.isArray(data.students)
+        ? data.students
+        : Array.isArray(data)
+        ? data
+        : [];
+      const mapped = mapStudentRows(list, Number(data.maxMarks || ev.maxMarks || 100));
+      setViewEval({ ...ev, ...data, rows: mapped });
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Could not load evaluation results.');
+    } finally {
+      setViewEvalLoading(false);
+    }
+  };
+
+  const evalSummaryCounts = useMemo(() => {
+    const count = { total: evaluations.length, draft: 0, submitted: 0, approved: 0, rejected: 0 };
+    evaluations.forEach((e) => {
+      const st = String(e.status || '').toUpperCase();
+      if (st === 'DRAFT' || st === 'PENDING' || st === 'NOT STARTED') count.draft += 1;
+      else if (st === 'SUBMITTED' || st === 'VERIFIED') count.submitted += 1;
+      else if (st === 'APPROVED' || st === 'PUBLISHED') count.approved += 1;
+      else if (st === 'REJECTED') count.rejected += 1;
+    });
+    return count;
+  }, [evaluations]);
+
+  const reportExamOptions = useMemo(() => {
+    const names = new Set(['ALL']);
+    evaluations.forEach((e) => {
+      if (e.examName) names.add(e.examName);
+    });
+    return Array.from(names);
+  }, [evaluations]);
+
   const filteredEvaluations = useMemo(() => {
-    if (reportFilter === 'ALL') return evaluations;
-    return evaluations.filter((e) => String(e.status || '').toUpperCase() === reportFilter);
-  }, [evaluations, reportFilter]);
+    const q = reportSearch.trim().toLowerCase();
+    return evaluations.filter((e) => {
+      if (reportFilter !== 'ALL' && String(e.status || '').toUpperCase() !== reportFilter) {
+        return false;
+      }
+      if (reportExamFilter !== 'ALL' && e.examName !== reportExamFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return `${e.subjectName} ${e.examName} ${e.section} ${e.rejectionReason || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [evaluations, reportFilter, reportExamFilter, reportSearch]);
 
   return (
     <KeyboardAvoidingView
@@ -308,6 +574,11 @@ export default function FacultyMarksScreen() {
             {/* Context Pickers */}
             <Card style={styles.contextCard} padding={spacing.md}>
               <PickerRow
+                label="Group"
+                value={selectedGroup?.label || 'All Groups / Streams'}
+                onPress={() => setPickerType('group')}
+              />
+              <PickerRow
                 label="Section"
                 value={selectedSection?.label || 'Select Section'}
                 onPress={() => setPickerType('section')}
@@ -323,6 +594,15 @@ export default function FacultyMarksScreen() {
                 onPress={() => setPickerType('subject')}
                 last
               />
+              <View style={styles.completedToggleRow}>
+                <Text style={styles.completedToggleText}>Completed Exams Only</Text>
+                <Switch
+                  value={completedOnly}
+                  onValueChange={setCompletedOnly}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.white}
+                />
+              </View>
             </Card>
 
             {/* Status & Rejection Banner */}
@@ -455,9 +735,55 @@ export default function FacultyMarksScreen() {
           </>
         ) : (
           <>
+            {/* 5 Status KPI Summary */}
+            <View style={styles.kpiStrip}>
+              {[
+                { label: 'Total', val: evalSummaryCounts.total, color: colors.primary },
+                { label: 'Pending', val: evalSummaryCounts.draft, color: colors.warning },
+                { label: 'Submitted', val: evalSummaryCounts.submitted, color: colors.info || colors.primary },
+                { label: 'Approved', val: evalSummaryCounts.approved, color: colors.success },
+                { label: 'Rejected', val: evalSummaryCounts.rejected, color: colors.danger },
+              ].map((k) => (
+                <View key={k.label} style={styles.kpiMini}>
+                  <Text style={[styles.kpiMiniVal, { color: k.color }]}>{k.val}</Text>
+                  <Text style={styles.kpiMiniLbl}>{k.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Search Input */}
+            <View style={styles.searchBox}>
+              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+              <TextInput
+                value={reportSearch}
+                onChangeText={setReportSearch}
+                placeholder="Search exam, subject, or section..."
+                placeholderTextColor={colors.textMuted}
+                style={styles.searchInput}
+              />
+            </View>
+
+            {/* Exam Filter Chips */}
+            {reportExamOptions.length > 1 && (
+              <View style={styles.filterChips}>
+                {reportExamOptions.map((ex) => {
+                  const active = reportExamFilter === ex;
+                  return (
+                    <TouchableOpacity
+                      key={ex}
+                      style={[styles.chipBtn, active && styles.chipBtnActive]}
+                      onPress={() => setReportExamFilter(ex)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{ex}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
             {/* Status Filter Chips */}
             <View style={styles.filterChips}>
-              {['ALL', 'DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'].map((st) => {
+              {['ALL', 'PENDING', 'DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'].map((st) => {
                 const active = reportFilter === st;
                 return (
                   <TouchableOpacity
@@ -472,7 +798,7 @@ export default function FacultyMarksScreen() {
             </View>
 
             {filteredEvaluations.map((ev) => (
-              <Card key={ev.evaluationId} style={styles.scoreCard} padding={spacing.md}>
+              <Card key={String(ev.evaluationId)} style={styles.scoreCard} padding={spacing.md}>
                 <View style={styles.scoreHead}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.studentName}>{ev.subjectName}</Text>
@@ -480,10 +806,10 @@ export default function FacultyMarksScreen() {
                       {ev.examName} • {ev.section}
                     </Text>
                   </View>
-                  <Badge text={ev.status} variant={statusBadgeVariant(ev.status)} />
+                  <Badge text={ev.status || 'PENDING'} variant={statusBadgeVariant(ev.status)} />
                 </View>
-                {ev.adminRemarks ? (
-                  <Text style={styles.remarkNote}>{ev.adminRemarks}</Text>
+                {ev.rejectionReason ? (
+                  <Text style={styles.remarkNote}>{ev.rejectionReason}</Text>
                 ) : null}
                 <View style={styles.evalActions}>
                   {!LOCKED_EVAL_STATUSES.has(String(ev.status || '').toUpperCase()) && (
@@ -494,7 +820,7 @@ export default function FacultyMarksScreen() {
                       style={{ flex: 1 }}
                       onPress={() => {
                         const sec = sections.find((s) => s.value === Number(ev.sectionId));
-                        const ex = exams.find((e) => e.value === Number(ev.examId));
+                        const ex = exams.find((e) => e.value === Number(ev.examinationId));
                         const sub = subjects.find((s) => s.value === Number(ev.subjectId));
                         if (sec) setSelectedSection(sec);
                         if (ex) setSelectedExam(ex);
@@ -508,7 +834,7 @@ export default function FacultyMarksScreen() {
                     variant="primary"
                     size="sm"
                     style={{ flex: 1 }}
-                    onPress={() => setViewEval(ev)}
+                    onPress={() => handleOpenViewResults(ev)}
                   />
                 </View>
               </Card>
@@ -519,9 +845,23 @@ export default function FacultyMarksScreen() {
 
       {/* Pickers */}
       <SelectSheetModal
+        visible={pickerType === 'group'}
+        title="Select Group / Stream"
+        options={groups}
+        selectedValue={selectedGroup?.value}
+        onSelect={(grp) => {
+          setSelectedGroup(grp);
+          const matchingSec = sections.find(
+            (s) => grp.value === 'All' || !s.groupName || s.groupName === grp.value
+          );
+          if (matchingSec) setSelectedSection(matchingSec);
+        }}
+        onClose={() => setPickerType(null)}
+      />
+      <SelectSheetModal
         visible={pickerType === 'section'}
         title="Select Section"
-        options={sections}
+        options={visibleSections}
         selectedValue={selectedSection?.value}
         onSelect={setSelectedSection}
         onClose={() => setPickerType(null)}
@@ -529,7 +869,7 @@ export default function FacultyMarksScreen() {
       <SelectSheetModal
         visible={pickerType === 'exam'}
         title="Select Examination"
-        options={exams}
+        options={visibleExams}
         selectedValue={selectedExam?.value}
         onSelect={setSelectedExam}
         onClose={() => setPickerType(null)}
@@ -564,19 +904,30 @@ export default function FacultyMarksScreen() {
               </TouchableOpacity>
             </View>
             <ScrollView contentContainerStyle={styles.modalBody}>
-              {(viewEval?.rows || []).map((r, idx) => (
-                <View key={r.studentId || idx} style={styles.resultRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.resultName}>
-                      {r.rollNo}. {r.name}
-                    </Text>
-                    <Text style={styles.resultSub}>
-                      {r.absent ? 'Absent' : `Score: ${r.totalScore ?? r.obtainedMarks ?? 0} (${r.percentage || '--'})`}
-                    </Text>
+              {viewEvalLoading ? (
+                <Text style={styles.totalText}>Loading student results...</Text>
+              ) : (viewEval?.rows || []).length === 0 ? (
+                <Text style={styles.totalText}>No marks recorded for this evaluation yet.</Text>
+              ) : (
+                (viewEval?.rows || []).map((r, idx) => (
+                  <View key={r.studentId || idx} style={styles.resultRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.resultName}>
+                        {r.rollNo}. {r.name}
+                      </Text>
+                      <Text style={styles.resultSub}>
+                        {r.absent
+                          ? 'Absent'
+                          : `Score: ${r.totalScore ?? r.obtainedMarks ?? 0} (${r.percentage || '--'})`}
+                      </Text>
+                    </View>
+                    <Badge
+                      text={r.absent ? 'AB' : String(r.totalScore ?? r.obtainedMarks ?? 0)}
+                      variant={r.absent ? 'danger' : 'success'}
+                    />
                   </View>
-                  <Badge text={r.absent ? 'AB' : String(r.totalScore ?? r.obtainedMarks ?? 0)} variant={r.absent ? 'danger' : 'success'} />
-                </View>
-              ))}
+                ))
+              )}
             </ScrollView>
           </SafeAreaView>
         </View>
@@ -841,4 +1192,48 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
+  completedToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  completedToggleText: {
+    ...typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  kpiStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  kpiMini: {
+    flex: 1,
+    minWidth: '18%',
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.sm,
+    paddingVertical: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  kpiMiniVal: { fontSize: 15, fontWeight: '700' },
+  kpiMiniLbl: { fontSize: 10, color: colors.textSecondary, marginTop: 1 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    marginBottom: spacing.sm,
+  },
+  searchInput: { flex: 1, ...typography.body, color: colors.text, paddingVertical: 0 },
 });

@@ -28,6 +28,72 @@ function getTodayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function shiftIsoDate(iso, deltaDays) {
+  const parts = String(iso || getTodayIso()).split('-').map(Number);
+  const d = new Date(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1);
+  d.setDate(d.getDate() + deltaDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function decodeSessionStatus(val) {
+  if (val === 1 || val === true) return 'Present';
+  if (val === 2 || val === false) return 'Absent';
+  const s = String(val ?? '').trim().toLowerCase();
+  if (s === '1' || s === 'p' || s === 'present') return 'Present';
+  if (s === '2' || s === 'a' || s === 'absent') return 'Absent';
+  return null;
+}
+
+function encodeSessionStatus(status) {
+  if (status === 'Present') return 1;
+  if (status === 'Absent') return 2;
+  return null;
+}
+
+function normalizeDailyStudent(s, idx) {
+  return {
+    ...s,
+    studentId: s.studentId ?? s.id ?? idx,
+    name: s.studentName || s.name || s.fullName || 'Student',
+    rollNo: s.rollNumber || s.rollNo || '--',
+    admissionNo: s.admissionNumber || s.admissionNo || '',
+    morningStatus: decodeSessionStatus(s.morningStatus ?? s.status),
+    afternoonStatus: decodeSessionStatus(s.afternoonStatus ?? s.status),
+  };
+}
+
+function normalizeMonthlyRow(r, idx) {
+  const daily = Array.isArray(r.dailyStatus) ? r.dailyStatus : [];
+  let p = 0;
+  let a = 0;
+  let hd = 0;
+  daily.forEach((code) => {
+    if (code === 'P') p += 1;
+    else if (code === 'A') a += 1;
+    else if (code === 'HD') hd += 1;
+  });
+  const presentCount = r.presentCount ?? p;
+  const absentCount = r.absentCount ?? a;
+  const halfDayCount = r.halfDayCount ?? hd;
+  const denom = presentCount + absentCount + halfDayCount;
+  const fallbackPct =
+    denom > 0 ? Math.round(((presentCount + halfDayCount * 0.5) / denom) * 1000) / 10 : 0;
+  const attendancePct = Number(r.attendancePct ?? r.attendancePercentage ?? fallbackPct ?? 0);
+  return {
+    ...r,
+    studentId: r.studentId ?? r.id ?? idx,
+    name: r.studentName || r.name || r.fullName || 'Student',
+    rollNo: r.rollNumber || r.rollNo || '--',
+    admissionNo: r.admissionNumber || r.admissionNo || '',
+    presentCount,
+    absentCount,
+    halfDayCount,
+    totalWorking: denom,
+    attendancePct,
+    dailyStatus: daily,
+  };
+}
+
 function getDailySummaryStatus(morning, afternoon) {
   if (morning === 'Present' && afternoon === 'Present') return { label: 'Full Day', variant: 'success' };
   if (morning === 'Absent' && afternoon === 'Absent') return { label: 'Absent', variant: 'danger' };
@@ -39,7 +105,11 @@ export default function FacultyStudentAttendanceScreen({ route }) {
   const { staffId, selectedBoard, selectedAcademicYear } = useFaculty();
   const [viewTab, setViewTab] = useState('daily'); // 'daily' | 'monthly' | 'defaulters'
   const [attDate, setAttDate] = useState(getTodayIso);
+  const nowInit = useMemo(() => new Date(), []);
+  const [reportMonth, setReportMonth] = useState(nowInit.getMonth() + 1);
+  const [reportYear, setReportYear] = useState(nowInit.getFullYear());
   const [sections, setSections] = useState([]);
+  const [groupFilter, setGroupFilter] = useState('All');
   const [selectedSectionId, setSelectedSectionId] = useState(route?.params?.sectionId || null);
   const [sectionPickerOpen, setSectionPickerOpen] = useState(false);
 
@@ -66,25 +136,31 @@ export default function FacultyStudentAttendanceScreen({ route }) {
       const map = new Map();
       slots.forEach((s) => {
         if (s.sectionId && !map.has(Number(s.sectionId))) {
+          const groupLabel = s.groupName || s.programName || '';
+          const levelLabel = s.academicLevelName || '';
           map.set(Number(s.sectionId), {
             value: Number(s.sectionId),
             label: s.sectionName || `Section #${s.sectionId}`,
-            subtitle: `${s.groupName || ''} • ${s.academicLevelName || ''}`.replace(/^ • | • $/g, ''),
-            groupId: s.groupId,
-            academicLevelId: s.academicLevelId,
-            programId: s.programId,
+            subtitle: [groupLabel, levelLabel].filter(Boolean).join(' • '),
+            groupName: groupLabel,
+            academicLevelName: levelLabel,
+            boardId: s.boardId || null,
+            academicYearId: s.academicYearId || null,
+            groupId: s.groupId || null,
+            academicLevelId: s.academicLevelId || null,
+            programId: s.programId || null,
           });
         }
       });
       const list = Array.from(map.values());
       setSections(list);
-      if (list.length > 0 && !selectedSectionId) {
-        setSelectedSectionId(list[0].value);
+      if (list.length > 0) {
+        setSelectedSectionId((prev) => prev || list[0].value);
       }
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load assigned sections.');
     }
-  }, [staffId, selectedSectionId]);
+  }, [staffId]);
 
   useEffect(() => {
     if (route?.params?.sectionId) {
@@ -95,20 +171,60 @@ export default function FacultyStudentAttendanceScreen({ route }) {
   const loadAttendanceData = useCallback(async () => {
     if (!selectedSectionId) return;
     try {
-      const now = new Date();
-      const [dailyRes, monthRes, defRes] = await Promise.all([
-        facultyApi.getDailyStudents({ sectionId: selectedSectionId, date: attDate }),
-        facultyApi.getMonthlyReport({ sectionId: selectedSectionId, year: now.getFullYear(), month: now.getMonth() + 1 }),
+      if (viewTab === 'daily') {
+        const dailyRes = await facultyApi.getDailyStudents({
+          sectionId: selectedSectionId,
+          date: attDate,
+        });
+        const rawDaily = Array.isArray(dailyRes?.data) ? dailyRes.data : [];
+        setStudents(rawDaily.map(normalizeDailyStudent));
+        setDirty(false);
+        return;
+      }
+
+      if (viewTab === 'monthly') {
+        const monthRes = await facultyApi.getMonthlyReport({
+          sectionId: selectedSectionId,
+          year: reportYear,
+          month: reportMonth,
+        });
+        const rawMonthRows = Array.isArray(monthRes?.data?.studentRows)
+          ? monthRes.data.studentRows
+          : [];
+        setMonthlyRows(rawMonthRows.map(normalizeMonthlyRow));
+        return;
+      }
+
+      // Defaulters tab: fetch defaulters + monthly rows (in case fallback needed)
+      const [defRes, monthRes] = await Promise.allSettled([
         facultyApi.getDefaulters({ sectionId: selectedSectionId, threshold }),
+        facultyApi.getMonthlyReport({
+          sectionId: selectedSectionId,
+          year: reportYear,
+          month: reportMonth,
+        }),
       ]);
-      setStudents(Array.isArray(dailyRes.data) ? dailyRes.data : []);
-      setMonthlyRows(Array.isArray(monthRes.data?.studentRows) ? monthRes.data.studentRows : []);
-      setDefaulters(Array.isArray(defRes.data) ? defRes.data : []);
-      setDirty(false);
+      const rawDef =
+        defRes.status === 'fulfilled' && Array.isArray(defRes.value?.data)
+          ? defRes.value.data.map((d, i) => ({
+              ...d,
+              studentId: d.studentId ?? d.id ?? i,
+              name: d.studentName || d.name || 'Student',
+              rollNo: d.rollNumber || d.rollNo || '--',
+              attendancePct: Number(d.attendancePct ?? d.attendancePercentage ?? 0),
+              classesAttended: d.classesAttended ?? d.presentCount ?? 0,
+              totalClasses: d.totalClasses ?? d.totalWorkingDays ?? 0,
+            }))
+          : [];
+      setDefaulters(rawDef);
+
+      if (monthRes.status === 'fulfilled' && Array.isArray(monthRes.value?.data?.studentRows)) {
+        setMonthlyRows(monthRes.value.data.studentRows.map(normalizeMonthlyRow));
+      }
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load student attendance.');
     }
-  }, [selectedSectionId, attDate, threshold]);
+  }, [selectedSectionId, viewTab, attDate, reportYear, reportMonth, threshold]);
 
   useFocusEffect(
     useCallback(() => {
@@ -152,24 +268,41 @@ export default function FacultyStudentAttendanceScreen({ route }) {
     setMarkModalOpen(false);
   };
 
+  const selectedSectionObj = sections.find((s) => s.value === selectedSectionId);
+
   const handleSaveAttendance = async () => {
     if (!selectedSectionId || students.length === 0) return;
     setSaving(true);
     try {
       await facultyApi.saveBulkAttendance({
-        sectionId: selectedSectionId,
         attendanceDate: attDate,
+        boardId:
+          selectedSectionObj?.boardId ||
+          selectedBoard?.boardId ||
+          selectedBoard?.id ||
+          null,
+        academicYearId:
+          selectedSectionObj?.academicYearId ||
+          selectedAcademicYear?.academicYearId ||
+          selectedAcademicYear?.id ||
+          null,
+        academicLevelId: selectedSectionObj?.academicLevelId || null,
+        groupId: selectedSectionObj?.groupId || null,
+        programId: selectedSectionObj?.programId || null,
+        sectionId: selectedSectionId,
         notifyParents,
-        records: students.map((s) => ({
+        attendances: students.map((s) => ({
           studentId: s.studentId,
-          morningStatus: s.morningStatus || 'Present',
-          afternoonStatus: s.afternoonStatus || 'Present',
+          morningStatus: encodeSessionStatus(s.morningStatus),
+          afternoonStatus: encodeSessionStatus(s.afternoonStatus),
+          remarks: s.remarks || null,
         })),
       });
       setDirty(false);
+      await loadAttendanceData();
       Alert.alert('Saved', 'Student attendance saved successfully.');
     } catch (err) {
-      Alert.alert('Save Failed', err.message);
+      Alert.alert('Save Failed', err.message || 'Could not save attendance.');
     } finally {
       setSaving(false);
     }
@@ -184,7 +317,24 @@ export default function FacultyStudentAttendanceScreen({ route }) {
     }
   };
 
-  const selectedSectionObj = sections.find((s) => s.value === selectedSectionId);
+  const groupOptions = useMemo(() => {
+    const set = new Set(['All']);
+    sections.forEach((s) => {
+      if (s.groupName) set.add(s.groupName);
+    });
+    return Array.from(set);
+  }, [sections]);
+
+  const filteredSections = useMemo(() => {
+    if (groupFilter === 'All') return sections;
+    return sections.filter((s) => s.groupName === groupFilter);
+  }, [sections, groupFilter]);
+
+  const stepMonth = (delta) => {
+    const d = new Date(reportYear, reportMonth - 1 + delta, 1);
+    setReportYear(d.getFullYear());
+    setReportMonth(d.getMonth() + 1);
+  };
 
   const dailyCounts = useMemo(() => {
     let full = 0;
@@ -211,19 +361,57 @@ export default function FacultyStudentAttendanceScreen({ route }) {
   }, [monthlyRows, monthlySearch]);
 
   const filteredDefaulters = useMemo(() => {
-    return defaulters.filter((d) => Number(d.attendancePct || 0) < threshold);
-  }, [defaulters, threshold]);
+    const serverList = defaulters.filter((d) => Number(d.attendancePct || 0) < threshold);
+    if (serverList.length > 0) return serverList;
+    // Live computation fallback from monthlyRows if defaulters endpoint returns empty
+    return monthlyRows
+      .filter((r) => r.totalWorking > 0 && Number(r.attendancePct || 0) < threshold)
+      .map((r) => ({
+        ...r,
+        classesAttended: r.presentCount + r.halfDayCount * 0.5,
+        totalClasses: r.totalWorking,
+      }));
+  }, [defaulters, monthlyRows, threshold]);
 
-  const now = new Date();
-  const monthLabel = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const monthLabel = useMemo(() => {
+    return new Date(reportYear, reportMonth - 1, 1).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }, [reportYear, reportMonth]);
 
   return (
     <View style={styles.container}>
-      {/* Top Academic Scope & Section Selector */}
+      {/* Top Academic Scope, Group Filter & Section Selector */}
       <Card style={styles.filterCard} padding={spacing.md}>
         <Text style={styles.contextStrip}>
-          {selectedBoard?.code || 'BIEAP'} • {selectedAcademicYear?.name || '2026-2027'} • Date: {attDate}
+          {selectedBoard?.boardCode || selectedBoard?.code || 'BIEAP'} •{' '}
+          {selectedAcademicYear?.yearName || selectedAcademicYear?.name || '2026-2027'}
         </Text>
+        {groupOptions.length > 1 && (
+          <View style={styles.groupFilterWrap}>
+            {groupOptions.map((g) => {
+              const active = groupFilter === g;
+              return (
+                <TouchableOpacity
+                  key={g}
+                  style={[styles.groupChip, active && styles.groupChipActive]}
+                  onPress={() => {
+                    setGroupFilter(g);
+                    if (g !== 'All') {
+                      const firstMatch = sections.find((s) => s.groupName === g);
+                      if (firstMatch) setSelectedSectionId(firstMatch.value);
+                    }
+                  }}
+                >
+                  <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
+                    {g}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
         <TouchableOpacity
           style={styles.pickerButton}
           onPress={() => setSectionPickerOpen(true)}
@@ -231,7 +419,9 @@ export default function FacultyStudentAttendanceScreen({ route }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.pickerLabel}>Selected Section</Text>
             <Text style={styles.pickerValue}>
-              {selectedSectionObj ? `${selectedSectionObj.label} (${selectedSectionObj.subtitle})` : 'Select Section'}
+              {selectedSectionObj
+                ? `${selectedSectionObj.label}${selectedSectionObj.subtitle ? ` (${selectedSectionObj.subtitle})` : ''}`
+                : 'Select Section'}
             </Text>
           </View>
           <Ionicons name="chevron-down" size={18} color={colors.primary} />
@@ -264,6 +454,31 @@ export default function FacultyStudentAttendanceScreen({ route }) {
       >
         {viewTab === 'daily' && (
           <>
+            {/* Date Stepper */}
+            <View style={styles.stepperRow}>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => setAttDate((d) => shiftIsoDate(d, -1))}
+              >
+                <Ionicons name="chevron-back" size={16} color={colors.primary} />
+                <Text style={styles.stepBtnText}>Prev</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepCenter}
+                onPress={() => setAttDate(getTodayIso())}
+              >
+                <Ionicons name="calendar-outline" size={15} color={colors.primary} />
+                <Text style={styles.stepTitle}>{attDate}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => setAttDate((d) => shiftIsoDate(d, 1))}
+              >
+                <Text style={styles.stepBtnText}>Next</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+
             {/* Summary Strip */}
             <View style={styles.statsBar}>
               <Badge text={`Full: ${dailyCounts.full}`} variant="success" />
@@ -365,6 +580,22 @@ export default function FacultyStudentAttendanceScreen({ route }) {
 
         {viewTab === 'monthly' && (
           <>
+            {/* Month Stepper */}
+            <View style={styles.stepperRow}>
+              <TouchableOpacity style={styles.stepBtn} onPress={() => stepMonth(-1)}>
+                <Ionicons name="chevron-back" size={16} color={colors.primary} />
+                <Text style={styles.stepBtnText}>Prev</Text>
+              </TouchableOpacity>
+              <View style={styles.stepCenter}>
+                <Ionicons name="calendar-outline" size={15} color={colors.primary} />
+                <Text style={styles.stepTitle}>{monthLabel}</Text>
+              </View>
+              <TouchableOpacity style={styles.stepBtn} onPress={() => stepMonth(1)}>
+                <Text style={styles.stepBtnText}>Next</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+
             <View style={styles.searchBox}>
               <Ionicons name="search-outline" size={18} color={colors.textMuted} />
               <TextInput
@@ -482,7 +713,7 @@ export default function FacultyStudentAttendanceScreen({ route }) {
       <SelectSheetModal
         visible={sectionPickerOpen}
         title="Select Assigned Section"
-        options={sections}
+        options={filteredSections}
         selectedValue={selectedSectionId}
         onSelect={(item) => setSelectedSectionId(item.value)}
         onClose={() => setSectionPickerOpen(false)}
@@ -512,8 +743,8 @@ export default function FacultyStudentAttendanceScreen({ route }) {
         visible={Boolean(calendarStudent)}
         student={calendarStudent}
         monthLabel={monthLabel}
-        year={now.getFullYear()}
-        month={now.getMonth() + 1}
+        year={reportYear}
+        month={reportMonth}
         onClose={() => setCalendarStudent(null)}
       />
     </View>
@@ -758,5 +989,65 @@ const styles = StyleSheet.create({
   },
   markBtn: {
     marginBottom: spacing.sm,
+  },
+  groupFilterWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginBottom: spacing.xs,
+  },
+  groupChip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  groupChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  groupChipText: {
+    ...typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  groupChipTextActive: {
+    color: colors.white,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    marginBottom: spacing.sm,
+  },
+  stepBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 4,
+  },
+  stepBtnText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  stepCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepTitle: {
+    ...typography.subtitle,
+    fontSize: 13,
+    color: colors.text,
   },
 });

@@ -9,6 +9,7 @@ import {
   Modal,
   SafeAreaView,
   Alert,
+  Share,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,11 +40,58 @@ export default function FacultyPayslipsScreen() {
   const loadPayslips = useCallback(async () => {
     try {
       const res = await facultyApi.getPayslips({ search: profile?.employeeId });
-      setPayslips(Array.isArray(res.data) ? res.data : []);
+      let list = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.items)
+        ? res.data.items
+        : [];
+      if (list.length === 0) {
+        const allRes = await facultyApi
+          .getAllPayrollPayslips({
+            staffId: profile?.staffId || profile?.id,
+            search: profile?.employeeId,
+          })
+          .catch(() => null);
+        const allList = Array.isArray(allRes?.data)
+          ? allRes.data
+          : Array.isArray(allRes?.data?.items)
+          ? allRes.data.items
+          : [];
+        const empId = String(profile?.employeeId || '').toLowerCase();
+        const stId = Number(profile?.staffId || profile?.id || 0);
+        list = allList.filter(
+          (p) =>
+            (stId && Number(p.staffId) === stId) ||
+            (empId && String(p.employeeId || '').toLowerCase() === empId)
+        );
+      }
+      setPayslips(list);
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load payslips.');
     }
-  }, [profile?.employeeId]);
+  }, [profile?.employeeId, profile?.staffId, profile?.id]);
+
+  const handleSharePayslip = async (slip) => {
+    if (!slip) return;
+    try {
+      await Share.share({
+        title: `Payslip - ${monthLabel(slip)}`,
+        message: [
+          `SALARY PAYSLIP (${monthLabel(slip)})`,
+          `Employee: ${slip.staffName || profile?.fullName || '--'} (${slip.employeeId || profile?.employeeId || '--'})`,
+          `Department: ${slip.departmentName || profile?.department || '--'}`,
+          `Designation: ${slip.designation || profile?.designation || '--'}`,
+          `Salary Structure: ${slip.structureName || '--'}`,
+          `Gross Earnings: ${fmtInr(slip.grossSalary)}`,
+          `Total Deductions: ${fmtInr(slip.totalDeductions)}`,
+          `Net Pay: ${fmtInr(slip.netSalary)}`,
+          `Status: ${slip.payslipStatus || 'Processed'}`,
+        ].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Share Failed', err?.message || 'Could not share payslip summary.');
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -93,8 +141,16 @@ export default function FacultyPayslipsScreen() {
         <Card style={styles.heroCard} padding={spacing.md}>
           <View style={styles.heroHead}>
             <Text style={styles.heroTitle}>Latest Payslip</Text>
-            <Badge text={current ? monthLabel(current) : 'No Record'} variant="info" />
+            <Badge text={current ? `${monthLabel(current)} • ${current.payslipStatus || 'Processed'}` : 'No Record'} variant="info" />
           </View>
+
+          {current ? (
+            <Text style={styles.metaLine}>
+              {[current.departmentName || profile?.department, current.designation || profile?.designation, current.structureName]
+                .filter(Boolean)
+                .join(' • ')}
+            </Text>
+          ) : null}
 
           <View style={styles.salaryGrid}>
             <View style={styles.salaryBox}>
@@ -112,7 +168,10 @@ export default function FacultyPayslipsScreen() {
           </View>
 
           {current && (
-            <Button title="View Itemized Breakdown" variant="primary" onPress={() => setViewingSlip(current)} />
+            <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+              <Button title="View Breakdown" variant="primary" style={{ flex: 1 }} onPress={() => setViewingSlip(current)} />
+              <Button title="Share Slip" variant="outline" style={{ flex: 1 }} onPress={() => handleSharePayslip(current)} />
+            </View>
           )}
         </Card>
 
@@ -137,7 +196,10 @@ export default function FacultyPayslipsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Payslip — {monthLabel(viewingSlip)}</Text>
                 <Text style={styles.modalSub}>
-                  {viewingSlip?.staffName} • {viewingSlip?.employeeId}
+                  {viewingSlip?.staffName} • {viewingSlip?.employeeId} • {viewingSlip?.departmentName || '--'}
+                </Text>
+                <Text style={styles.modalSub}>
+                  {viewingSlip?.designation || '--'} • Structure: {viewingSlip?.structureName || '--'} ({viewingSlip?.payslipStatus || 'Processed'})
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setViewingSlip(null)}>
@@ -174,6 +236,13 @@ export default function FacultyPayslipsScreen() {
                 <Text style={styles.netLabel}>NET SALARY PAYABLE</Text>
                 <Text style={styles.netValue}>{fmtInr(viewingSlip?.netSalary)}</Text>
               </Card>
+
+              <Button
+                title="Share Payslip Summary"
+                variant="outline"
+                style={{ marginTop: spacing.md }}
+                onPress={() => handleSharePayslip(viewingSlip)}
+              />
             </ScrollView>
           </SafeAreaView>
         </View>
@@ -198,6 +267,7 @@ const styles = StyleSheet.create({
   yearChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 3, borderRadius: borderRadius.sm, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   yearChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   yearText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+  metaLine: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.sm },
   yearTextActive: { color: colors.white },
   heroCard: { marginBottom: spacing.md },
   heroHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },

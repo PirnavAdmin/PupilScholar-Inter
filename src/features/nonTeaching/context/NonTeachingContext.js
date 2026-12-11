@@ -31,10 +31,15 @@ export function NonTeachingProvider({ children }) {
       const notifRes = results[3].status === 'fulfilled' ? results[3].value : null;
 
       if (profRes?.data) setProfile(profRes.data);
-      const campList = Array.isArray(campRes?.data) ? campRes.data : [];
+      const rawCamp = campRes?.data;
+      const campList = Array.isArray(rawCamp)
+        ? rawCamp
+        : Array.isArray(rawCamp?.items)
+        ? rawCamp.items
+        : [];
       setCampuses(campList);
-      if (!selectedCampus && campList.length > 0) {
-        setSelectedCampus(campList[0]);
+      if (campList.length > 0) {
+        setSelectedCampus((prev) => prev || campList[0]);
       }
       if (todayRes?.data) setTodayAttendance(todayRes.data);
       const notifs = Array.isArray(notifRes?.data) ? notifRes.data : [];

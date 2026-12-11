@@ -8,6 +8,8 @@ import {
   Alert,
   Modal,
   SafeAreaView,
+  Image,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFaculty, computeProfileCompletion } from '../context/FacultyContext';
@@ -47,6 +49,28 @@ const ACCOUNT_TYPE_OPTIONS = [
   { label: 'Current Account', value: 'Current Account' },
 ];
 
+const FACULTY_INDIAN_BANKS = [
+  'State Bank of India',
+  'HDFC Bank',
+  'ICICI Bank',
+  'Axis Bank',
+  'Kotak Mahindra Bank',
+  'Punjab National Bank',
+  'Bank of Baroda',
+  'Canara Bank',
+  'Union Bank of India',
+  'Indian Bank',
+  'IndusInd Bank',
+  'Yes Bank',
+  'IDBI Bank',
+  'Federal Bank',
+  'Bank of India',
+  'Central Bank of India',
+  'Indian Overseas Bank',
+  'UCO Bank',
+  'Other Bank',
+].map((b) => ({ label: b, value: b }));
+
 const DOC_TYPE_OPTIONS = [
   { label: 'Degree Certificate', value: 'Degree Certificate' },
   { label: 'Aadhaar Card Copy', value: 'Aadhaar Card Copy' },
@@ -63,6 +87,7 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
   const {
     staffId,
     profile,
+    photoUrl,
     setProfile,
     isPortalUnlocked,
     refreshFacultyContext,
@@ -75,6 +100,7 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [pinLoading, setPinLoading] = useState(false);
   const [pinAreas, setPinAreas] = useState([]);
+  const [imgError, setImgError] = useState(false);
 
   // Select sheets
   const [sheetConfig, setSheetConfig] = useState(null);
@@ -100,12 +126,38 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
 
   useEffect(() => {
     if (profile) {
+      const bank = profile.bankDetails || {};
+      const ec = profile.emergencyContact || {};
+      const rawExp = Array.isArray(profile.experienceList)
+        ? profile.experienceList
+        : Array.isArray(profile.experience)
+        ? profile.experience
+        : [];
+      const rawDocs = Array.isArray(profile.documentsList)
+        ? profile.documentsList
+        : Array.isArray(profile.documents)
+        ? profile.documents
+        : [];
+      const acctNo = profile.accountNumber || bank.accountNumber || '';
       setForm({
         ...profile,
-        experience: Array.isArray(profile.experience) ? profile.experience : [],
-        documents: Array.isArray(profile.documents) ? profile.documents : [],
+        dob: profile.dateOfBirth || profile.dob || '',
+        aadhaar: profile.aadhaarNumber || profile.aadhaar || '',
+        pan: profile.panNumber || profile.pan || '',
+        bankName: profile.bankName || bank.bankName || '',
+        accountHolder: profile.accountHolderName || profile.accountHolder || bank.accountHolderName || '',
+        accountNumber: acctNo,
+        ifsc: profile.ifscCode || profile.ifsc || bank.ifscCode || '',
+        branch: profile.branchName || profile.branch || bank.branchName || '',
+        accountType: profile.accountType || bank.accountType || 'Salary Account',
+        pin: profile.pincode || profile.pin || '',
+        emergencyContactName: profile.emergencyContactName || ec.name || '',
+        emergencyContactMobile: profile.emergencyContactMobile || ec.mobile || '',
+        emergencyContactRelation: profile.emergencyContactRelation || ec.relation || '',
+        experience: rawExp,
+        documents: rawDocs,
       });
-      setConfirmAccountNumber(profile.accountNumber || '');
+      setConfirmAccountNumber(acctNo);
     }
   }, [profile]);
 
@@ -163,14 +215,30 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
     return true;
   };
 
+  const buildProfilePayload = () => {
+    const cleanIfsc = String(form.ifsc || '').trim().toUpperCase();
+    const cleanPan = String(form.pan || '').trim().toUpperCase();
+    return {
+      ...form,
+      dateOfBirth: form.dob || form.dateOfBirth || null,
+      ifsc: cleanIfsc,
+      ifscCode: cleanIfsc,
+      branchName: form.branch || '',
+      accountHolderName: form.accountHolder || '',
+      pan: cleanPan,
+      panNumber: cleanPan,
+      aadhaarNumber: form.aadhaar || '',
+      pincode: form.pin || '',
+      experienceList: form.experience || [],
+      documentsList: form.documents || [],
+    };
+  };
+
   const handleSaveDraft = async () => {
     if (activeStep === 1 && !validateBankStep()) return;
     setSaving(true);
     try {
-      const payload = {
-        ...form,
-        ifsc: String(form.ifsc || '').trim().toUpperCase(),
-      };
+      const payload = buildProfilePayload();
       const res = await facultyApi.saveProfileDraft(staffId, payload);
       if (res?.data) setProfile(res.data);
       Alert.alert('Draft Saved', 'Your profile details have been saved.');
@@ -197,7 +265,7 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
           onPress: async () => {
             setSaving(true);
             try {
-              const res = await facultyApi.submitProfile(staffId, form);
+              const res = await facultyApi.submitProfile(staffId, buildProfilePayload());
               if (res?.data) setProfile(res.data);
               await refreshFacultyContext();
               Alert.alert('Submitted', 'Profile submitted for verification.');
@@ -307,10 +375,18 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
         <Card style={styles.headerCard}>
           <View style={styles.profileTop}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {String(form.firstName || 'F')[0]}
-                {String(form.lastName || 'S')[0]}
-              </Text>
+              {photoUrl && !imgError ? (
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={{ width: 56, height: 56, borderRadius: 28 }}
+                  onError={() => setImgError(true)}
+                />
+              ) : (
+                <Text style={styles.avatarText}>
+                  {String(form.firstName || 'F')[0]}
+                  {String(form.lastName || 'S')[0]}
+                </Text>
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.fullName}>
@@ -328,6 +404,31 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
               </View>
             </View>
           </View>
+
+          {staffId ? (
+            <View style={styles.docLinkRow}>
+              <TouchableOpacity
+                style={styles.docLinkBtn}
+                onPress={() => {
+                  const url = form.offerLetterUrl || facultyApi.getOfferLetterUrl(staffId);
+                  if (url) Linking.openURL(url).catch(() => Alert.alert('Unavailable', 'Offer letter link could not be opened.'));
+                }}
+              >
+                <Ionicons name="document-text-outline" size={14} color={colors.primary} />
+                <Text style={styles.docLinkText}>Offer Letter</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.docLinkBtn}
+                onPress={() => {
+                  const url = facultyApi.getProfilePdfUrl(staffId);
+                  if (url) Linking.openURL(url).catch(() => Alert.alert('Unavailable', 'Profile PDF could not be opened.'));
+                }}
+              >
+                <Ionicons name="download-outline" size={14} color={colors.primary} />
+                <Text style={styles.docLinkText}>Profile PDF</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           <View style={styles.progressWrap}>
             <View style={styles.progressLabelRow}>
@@ -451,6 +552,23 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
         {activeStep === 1 ? (
           <Card style={styles.stepCard}>
             <Text style={styles.cardHeading}>Bank & Statutory Details</Text>
+            <TouchableOpacity
+              style={styles.selectBox}
+              onPress={() =>
+                setSheetConfig({
+                  title: 'Select Bank Name',
+                  options: FACULTY_INDIAN_BANKS,
+                  value: form.bankName,
+                  onSelect: (o) => updateField('bankName', o.value === 'Other Bank' ? '' : o.value),
+                })
+              }
+            >
+              <Text style={styles.selectLabel}>Select Bank (Quick Pick)</Text>
+              <View style={styles.selectInner}>
+                <Text style={styles.selectVal}>{form.bankName || 'Choose Indian Bank'}</Text>
+                <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+              </View>
+            </TouchableOpacity>
             <Input label="Bank Name" value={form.bankName || ''} onChangeText={(v) => updateField('bankName', v)} />
             <Input
               label="Account Holder Name"
@@ -650,6 +768,12 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
               value={form.emergencyContactMobile || ''}
               onChangeText={(v) => updateField('emergencyContactMobile', v)}
               keyboardType="phone-pad"
+            />
+            <Input
+              label="Emergency Contact Relation"
+              value={form.emergencyContactRelation || ''}
+              onChangeText={(v) => updateField('emergencyContactRelation', v)}
+              placeholder="e.g. Spouse, Parent, Sibling"
             />
 
             <View style={styles.reviewBox}>
@@ -942,4 +1066,24 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   sheetTitle: { ...typography.title, color: colors.text },
+  docLinkRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  docLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: borderRadius.sm,
+  },
+  docLinkText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '700',
+  },
 });

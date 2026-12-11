@@ -21,11 +21,16 @@ import { colors, spacing, typography, borderRadius } from '../../../utils/theme'
 
 const TYPE_OPTIONS = [
   { label: 'All Types', value: 'ALL' },
-  { label: 'National Holiday', value: 'National Holiday' },
-  { label: 'Festival Holiday', value: 'Festival Holiday' },
-  { label: 'Special Holiday', value: 'Special Holiday' },
+  { label: 'National Holiday', value: 'National' },
+  { label: 'Festival Holiday', value: 'Festival' },
+  { label: 'Special Holiday', value: 'Special' },
   { label: 'Other', value: 'Other' },
 ];
+
+const matchesHolidayType = (holidayType, filterVal) => {
+  if (filterVal === 'ALL') return true;
+  return String(holidayType || '').toLowerCase().includes(String(filterVal).toLowerCase());
+};
 
 const STATUS_FILTERS = ['All', 'Upcoming', 'Active', 'Completed'];
 
@@ -55,6 +60,7 @@ function statusVariant(status) {
 export default function FacultyHolidaysScreen() {
   const { selectedCampus } = useFaculty();
   const [holidays, setHolidays] = useState([]);
+  const [serverSummary, setServerSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -62,26 +68,38 @@ export default function FacultyHolidaysScreen() {
   const [selectedType, setSelectedType] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [typeSheetOpen, setTypeSheetOpen] = useState(false);
   const [monthSheetOpen, setMonthSheetOpen] = useState(false);
   const [detailHoliday, setDetailHoliday] = useState(null);
 
   const loadHolidays = useCallback(async () => {
     try {
-      const res = await facultyApi.getHolidays({ campusId: selectedCampus?.id });
-      const raw = Array.isArray(res?.data) ? res.data : [];
+      const params = { campusId: selectedCampus?.id || selectedCampus?.campusId };
+      const [holRes, sumRes] = await Promise.allSettled([
+        facultyApi.getHolidays(params),
+        facultyApi.getHolidaysSummary(params),
+      ]);
+      const raw =
+        holRes.status === 'fulfilled' && Array.isArray(holRes.value?.data)
+          ? holRes.value.data
+          : [];
       const cleaned = raw
         .filter((h) => !isSundaySingleDayHoliday(h))
         .map((h) => ({ ...h, lifecycleStatus: resolveHolidayStatus(h) }))
         .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
       setHolidays(cleaned);
+      if (sumRes.status === 'fulfilled' && sumRes.value?.data) {
+        setServerSummary(sumRes.value.data);
+      }
     } catch (err) {
       console.warn('Holidays load failed:', err?.message || err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedCampus?.id]);
+  }, [selectedCampus]);
 
   useEffect(() => {
     loadHolidays();
@@ -109,24 +127,36 @@ export default function FacultyHolidaysScreen() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return holidays.filter((h) => {
-      if (selectedType !== 'ALL' && h.holidayType !== selectedType) return false;
+      if (!matchesHolidayType(h.holidayType, selectedType)) return false;
       if (selectedStatus !== 'All' && h.lifecycleStatus !== selectedStatus) return false;
       if (selectedMonth !== 'ALL' && !String(h.startDate).startsWith(selectedMonth)) return false;
+      const startIso = String(h.startDate || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate.trim()) && startIso < fromDate.trim()) return false;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(toDate.trim()) && startIso > toDate.trim()) return false;
       if (q) {
         const hay = `${h.holidayName || ''} ${h.holidayType || ''} ${h.appliesTo || ''} ${h.description || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [holidays, search, selectedType, selectedStatus, selectedMonth]);
+  }, [holidays, search, selectedType, selectedStatus, selectedMonth, fromDate, toDate]);
 
   const stats = useMemo(() => {
-    const total = holidays.length;
-    const upcoming = holidays.filter((h) => h.lifecycleStatus === 'Upcoming' || h.lifecycleStatus === 'Active').length;
-    const national = holidays.filter((h) => h.holidayType === 'National Holiday').length;
-    const festival = holidays.filter((h) => h.holidayType === 'Festival Holiday').length;
-    return { total, upcoming, national, festival };
-  }, [holidays]);
+    const total = serverSummary?.totalHolidays ?? holidays.length;
+    const upcoming =
+      serverSummary?.upcomingHolidays ??
+      holidays.filter((h) => h.lifecycleStatus === 'Upcoming' || h.lifecycleStatus === 'Active').length;
+    const completed =
+      serverSummary?.completedHolidays ??
+      holidays.filter((h) => h.lifecycleStatus === 'Completed').length;
+    const national =
+      serverSummary?.nationalHolidays ??
+      holidays.filter((h) => matchesHolidayType(h.holidayType, 'National')).length;
+    const festival =
+      serverSummary?.festivalHolidays ??
+      holidays.filter((h) => matchesHolidayType(h.holidayType, 'Festival')).length;
+    return { total, upcoming, completed, national, festival };
+  }, [holidays, serverSummary]);
 
   const activeTypeLabel = TYPE_OPTIONS.find((t) => t.value === selectedType)?.label || 'All Types';
   const activeMonthLabel = monthOptions.find((m) => m.value === selectedMonth)?.label || 'All Months';
@@ -183,6 +213,15 @@ export default function FacultyHolidaysScreen() {
               color={colors.secondary}
             />
           </View>
+          <View style={styles.kpiCell}>
+            <KpiStatCard
+              title="Completed"
+              value={stats.completed}
+              subtitle="Observed so far"
+              icon="checkmark-done-outline"
+              color={colors.textSecondary}
+            />
+          </View>
         </View>
 
         {/* Filter Card */}
@@ -195,6 +234,25 @@ export default function FacultyHolidaysScreen() {
             icon="search-outline"
             style={{ marginBottom: spacing.sm }}
           />
+
+          <View style={styles.pickerRow}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="From Date (Optional)"
+                placeholder="YYYY-MM-DD"
+                value={fromDate}
+                onChangeText={setFromDate}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="To Date (Optional)"
+                placeholder="YYYY-MM-DD"
+                value={toDate}
+                onChangeText={setToDate}
+              />
+            </View>
+          </View>
 
           <View style={styles.pickerRow}>
             <TouchableOpacity style={styles.pickerBtn} onPress={() => setTypeSheetOpen(true)}>

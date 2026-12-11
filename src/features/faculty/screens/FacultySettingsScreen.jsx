@@ -27,9 +27,10 @@ const TIMEOUT_OPTIONS = [
 ];
 
 export default function FacultySettingsScreen({ onLogout }) {
-  const { selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
+  const { profile, selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
   const { logout } = useAuth();
 
+  const [staffInfo, setStaffInfo] = useState(null);
   const [prefs, setPrefs] = useState({
     emailAlerts: true,
     smsAlerts: false,
@@ -50,9 +51,12 @@ export default function FacultySettingsScreen({ onLogout }) {
     (async () => {
       try {
         const res = await facultyApi.getSettings();
-        if (res?.data?.preferences) {
-          setPrefs((p) => ({ ...p, ...res.data.preferences }));
+        const data = res?.data || {};
+        if (data.preferences) {
+          setPrefs((p) => ({ ...p, ...data.preferences }));
         }
+        const info = data.staffInfo || data.profile || data.staff || (data.fullName ? data : null);
+        if (info) setStaffInfo(info);
       } catch (err) {
         console.warn('Settings load failed:', err?.message || err);
       }
@@ -145,9 +149,42 @@ export default function FacultySettingsScreen({ onLogout }) {
     </View>
   );
 
+  const infoCard = staffInfo || profile || {};
+
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.container}>
+        {/* Staff Account Info Card (from v1/staff/settings) */}
+        <Card style={styles.card}>
+          <Text style={[styles.sectionTitle, { marginBottom: spacing.sm }]}>Staff Profile Info</Text>
+          <View style={styles.ctxRow}>
+            <Text style={styles.ctxLabel}>Full Name</Text>
+            <Text style={styles.ctxVal}>{infoCard.fullName || '--'}</Text>
+          </View>
+          <View style={styles.ctxRow}>
+            <Text style={styles.ctxLabel}>Employee ID</Text>
+            <Text style={styles.ctxVal}>{infoCard.employeeId || '--'}</Text>
+          </View>
+          <View style={styles.ctxRow}>
+            <Text style={styles.ctxLabel}>Department / Role</Text>
+            <Text style={styles.ctxVal}>
+              {[infoCard.department, infoCard.designation].filter(Boolean).join(' • ') || '--'}
+            </Text>
+          </View>
+          <View style={styles.ctxRow}>
+            <Text style={styles.ctxLabel}>Mobile / Email</Text>
+            <Text style={styles.ctxVal}>
+              {[infoCard.mobile, infoCard.personalEmail || infoCard.email].filter(Boolean).join(' • ') || '--'}
+            </Text>
+          </View>
+          <View style={[styles.ctxRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.ctxLabel}>Emergency Contact</Text>
+            <Text style={styles.ctxVal}>
+              {infoCard.emergencyContact?.mobile || infoCard.emergencyContactMobile || '--'}
+            </Text>
+          </View>
+        </Card>
+
         {/* Academic Context Card */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>

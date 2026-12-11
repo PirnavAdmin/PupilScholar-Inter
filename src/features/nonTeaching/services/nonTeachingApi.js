@@ -163,11 +163,25 @@ export const nonTeachingApi = {
   changePassword: (payload) =>
     liveRequest(() => apiClient.post('v1/staff/settings/change-password', payload)),
 
-  getNotifications: () =>
-    liveRequest(() => apiClient.get('v1/super-admin/notifications')),
+  getNotifications: async () => {
+    const res = await liveRequest(() =>
+      apiClient.get('v1/notifications', { params: { page: 1, pageSize: 50, unreadOnly: false } })
+    );
+    const list = Array.isArray(res.data)
+      ? res.data
+      : Array.isArray(res.data?.data)
+      ? res.data.data
+      : Array.isArray(res.data?.items)
+      ? res.data.items
+      : [];
+    return { data: list, isMock: false };
+  },
 
-  markNotificationRead: (id) =>
-    liveRequest(() =>
-      apiClient.post(`v1/super-admin/notifications/${encodeURIComponent(id)}/read`)
-    ),
+  markNotificationRead: async (id) => {
+    try {
+      return await liveRequest(() => apiClient.put(`v1/notifications/${encodeURIComponent(id)}/read`));
+    } catch {
+      return liveRequest(() => apiClient.post(`v1/notifications/${encodeURIComponent(id)}/read`));
+    }
+  },
 };

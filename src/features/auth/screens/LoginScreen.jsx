@@ -1,103 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableOpacity,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Button from '../../../components/Button';
 import Input from '../../../components/Input';
+import { useAuth } from '../../../context/AuthContext';
+import { storage } from '../../../services/storage';
+import { normalizeUserRole } from '../../../services/api';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
-const ROLES = [
-  {
-    key: 'STUDENT',
-    label: 'Student',
-    icon: 'school-outline',
-    idLabel: 'Roll Number / Email',
-    placeholder: 'e.g. 24021001',
-  },
-  {
-    key: 'FACULTY',
-    label: 'Teaching Staff',
-    icon: 'people-outline',
-    idLabel: 'Faculty ID / Email',
-    placeholder: 'e.g. FAC-102',
-  },
-  {
-    key: 'NON_TEACHING',
-    label: 'Non-Teaching',
-    icon: 'briefcase-outline',
-    idLabel: 'Staff ID / Email',
-    placeholder: 'e.g. NTS-001',
-  },
-  {
-    key: 'TRANSPORT_MANAGER',
-    label: 'Transport Mgr',
-    icon: 'git-network-outline',
-    idLabel: 'Manager ID / Email',
-    placeholder: 'e.g. TM-201',
-  },
-  {
-    key: 'DRIVER',
-    label: 'Bus Driver',
-    icon: 'bus-outline',
-    idLabel: 'Driver ID / Mobile',
-    placeholder: 'e.g. DRV-101',
-  },
-  {
-    key: 'PARENT',
-    label: 'Parent',
-    icon: 'people-circle-outline',
-    idLabel: 'Parent Email / Mobile',
-    placeholder: 'e.g. parent@college.edu',
-  },
-  {
-    key: 'PRINCIPAL',
-    label: 'Principal',
-    icon: 'ribbon-outline',
-    idLabel: 'Principal ID / Email',
-    placeholder: 'e.g. principal@pirnav.edu',
-  },
-  {
-    key: 'EXAM_CELL',
-    label: 'Exam Cell',
-    icon: 'document-text-outline',
-    idLabel: 'Exam Incharge ID / Email',
-    placeholder: 'e.g. examcell@pirnav.edu',
-  },
-];
+const ROLE_DRAWER_MAP = {
+  DRIVER: 'DriverDrawer',
+  TRANSPORT_MANAGER: 'TransportManagerDrawer',
+  FACULTY: 'FacultyPortal',
+  NON_TEACHING: 'NonTeachingPortal',
+  PARENT: 'ParentPortal',
+  PRINCIPAL: 'PrincipalPortal',
+  EXAM_CELL: 'ExamCellPortal',
+  STUDENT: 'MainDrawer',
+  ADMIN: 'MainDrawer',
+};
 
 /**
- * Login Screen
- * Features:
- * - Role selection grid (Student, Teaching Staff, Transport Manager, Driver)
- * - TextInput for ID/Email/Mobile and Password with validation
- * - Authentication state handling via AuthContext
+ * Unified Login Screen
+ * - Authenticates with ID / Email / Mobile + Password
+ * - Automatically redirects to the portal assigned by backend credentials
+ * - Offers Save / Don't Save credential prompt for local auto-fill + OS cloud autofill
  */
 export default function LoginScreen({ navigation, onLogin }) {
-  const [role, setRole] = useState('TRANSPORT_MANAGER');
+  const { login: contextLogin, completeLogin } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const [hasSavedCredentials, setHasSavedCredentials] = useState(false);
 
-  const selectedRoleConfig = ROLES.find((r) => r.key === role) || ROLES[0];
+  const [saveModalVisible, setSaveModalVisible] = useState(false);
+  const [pendingAuthResult, setPendingAuthResult] = useState(null);
+  const [pendingCredentials, setPendingCredentials] = useState(null);
+  const [isFinalizing, setIsFinalizing] = useState(false);
 
   useEffect(() => {
-    setErrors({});
-  }, [role]);
+    let active = true;
+    async function loadSavedCredentials() {
+      const saved = await storage.getSavedCredentials();
+      if (active && saved?.identifier && saved?.password) {
+        setIdentifier(saved.identifier);
+        setPassword(saved.password);
+        setHasSavedCredentials(true);
+      }
+    }
+    loadSavedCredentials();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const validate = () => {
     const newErrors = {};
     if (!identifier.trim()) {
-      newErrors.identifier = `${selectedRoleConfig.label} ID or email is required`;
+      newErrors.identifier = 'User ID, email, or mobile is required';
     }
     if (!password) {
       newErrors.password = 'Password is required';
@@ -108,42 +80,82 @@ export default function LoginScreen({ navigation, onLogin }) {
     return Object.keys(newErrors).length === 0;
   };
 
+  const finalizePortalRedirect = async (authResult) => {
+    if (completeLogin && authResult?.token) {
+      await completeLogin(authResult);
+      return;
+    }
+    const resolvedRole = normalizeUserRole(authResult?.user?.role);
+    const targetRoute = ROLE_DRAWER_MAP[resolvedRole] || 'MainDrawer';
+    navigation.replace(targetRoute, {
+      user: authResult?.user || { role: resolvedRole, identifier },
+    });
+  };
+
   const handleLogin = async () => {
     if (!validate()) return;
 
+    const cleanIdentifier = identifier.trim();
+    const loginFn = onLogin || contextLogin;
     setIsLoading(true);
     try {
-      if (onLogin) {
-        await onLogin({ role, identifier, password });
-      } else {
-        const targetDrawer =
-          role === 'DRIVER'
-            ? 'DriverDrawer'
-            : role === 'TRANSPORT_MANAGER'
-            ? 'TransportManagerDrawer'
-            : role === 'FACULTY'
-            ? 'FacultyPortal'
-            : role === 'NON_TEACHING'
-            ? 'NonTeachingPortal'
-            : role === 'PARENT'
-            ? 'ParentPortal'
-            : role === 'PRINCIPAL'
-            ? 'PrincipalPortal'
-            : role === 'EXAM_CELL'
-            ? 'ExamCellPortal'
-            : 'MainDrawer';
-        navigation.replace(targetDrawer, {
-          user: { role, identifier, name: selectedRoleConfig.label },
-        });
+      const authResult = await loginFn({
+        identifier: cleanIdentifier,
+        password,
+        deferCommit: true,
+      });
+
+      const saved = await storage.getSavedCredentials();
+      const matchesSaved =
+        saved &&
+        saved.identifier === cleanIdentifier &&
+        saved.password === password;
+
+      if (matchesSaved) {
+        await finalizePortalRedirect(authResult);
+        return;
       }
+
+      setPendingAuthResult(authResult);
+      setPendingCredentials({ identifier: cleanIdentifier, password });
+      setSaveModalVisible(true);
     } catch (error) {
       Alert.alert(
         'Login Failed',
-        error.message || 'Invalid credentials. Please try again.'
+        error?.message || 'Invalid credentials. Please try again.'
       );
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSaveChoice = async (shouldSave) => {
+    if (isFinalizing) return;
+    setIsFinalizing(true);
+    try {
+      if (shouldSave && pendingCredentials) {
+        await storage.saveSavedCredentials(pendingCredentials);
+        setHasSavedCredentials(true);
+      }
+      setSaveModalVisible(false);
+      if (pendingAuthResult) {
+        await finalizePortalRedirect(pendingAuthResult);
+      }
+    } catch (error) {
+      Alert.alert('Login Error', error?.message || 'Unable to open portal.');
+    } finally {
+      setIsFinalizing(false);
+      setPendingAuthResult(null);
+      setPendingCredentials(null);
+    }
+  };
+
+  const handleClearSaved = async () => {
+    await storage.clearSavedCredentials();
+    setHasSavedCredentials(false);
+    setIdentifier('');
+    setPassword('');
+    setErrors({});
   };
 
   return (
@@ -155,58 +167,23 @@ export default function LoginScreen({ navigation, onLogin }) {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Top Branding Section */}
         <View style={styles.headerContainer}>
           <View style={styles.logoCircle}>
-            <Ionicons name="school" size={44} color={colors.white} />
+            <Ionicons name="school" size={42} color={colors.white} />
           </View>
           <Text style={styles.title}>PupilScholar-Inter</Text>
-          <Text style={styles.subtitle}>
-            College & Fleet Management System
-          </Text>
+          <Text style={styles.subtitle}>College & Fleet Management System</Text>
         </View>
 
-        {/* Main Card with Form */}
         <Card style={styles.formCard} padding={spacing.lg}>
-          <Text style={styles.roleHeading}>Select Portal</Text>
+          <Text style={styles.cardHeading}>Sign In</Text>
+          <Text style={styles.cardSubheading}>
+            Enter your credentials to continue to your assigned portal
+          </Text>
 
-          {/* 2x2 Role Selector Grid */}
-          <View style={styles.roleGrid}>
-            {ROLES.map((item) => {
-              const isSelected = role === item.key;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  onPress={() => setRole(item.key)}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.roleCard,
-                    isSelected && styles.roleCardActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={item.icon}
-                    size={20}
-                    color={isSelected ? colors.white : colors.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.roleCardText,
-                      isSelected && styles.roleCardTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* Input Fields */}
           <Input
-            label={selectedRoleConfig.idLabel}
-            placeholder={selectedRoleConfig.placeholder}
+            label="ID / Email / Mobile"
+            placeholder="Enter your ID, email, or mobile"
             value={identifier}
             onChangeText={(text) => {
               setIdentifier(text);
@@ -217,6 +194,9 @@ export default function LoginScreen({ navigation, onLogin }) {
             icon="person-outline"
             error={errors.identifier}
             autoCapitalize="none"
+            autoComplete="username"
+            textContentType="username"
+            importantForAutofill="yes"
           />
 
           <Input
@@ -232,23 +212,35 @@ export default function LoginScreen({ navigation, onLogin }) {
             isPassword
             icon="lock-closed-outline"
             error={errors.password}
+            autoComplete="current-password"
+            textContentType="password"
+            importantForAutofill="yes"
           />
 
-          <TouchableOpacity
-            style={styles.forgotPassword}
-            onPress={() =>
-              Alert.alert(
-                'Password Reset',
-                'Please contact your college or transport administrator to reset your password.'
-              )
-            }
-          >
-            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-          </TouchableOpacity>
+          <View style={styles.helperRow}>
+            {hasSavedCredentials ? (
+              <TouchableOpacity onPress={handleClearSaved} style={styles.clearSavedBtn}>
+                <Ionicons name="trash-outline" size={14} color={colors.textSecondary} />
+                <Text style={styles.clearSavedText}>Clear saved</Text>
+              </TouchableOpacity>
+            ) : (
+              <View />
+            )}
 
-          {/* Submit Button */}
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert(
+                  'Password Reset',
+                  'Please contact your college or transport administrator to reset your password.'
+                )
+              }
+            >
+              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+            </TouchableOpacity>
+          </View>
+
           <Button
-            title={`Sign In as ${selectedRoleConfig.label}`}
+            title="Sign In"
             onPress={handleLogin}
             loading={isLoading}
             variant="primary"
@@ -257,13 +249,80 @@ export default function LoginScreen({ navigation, onLogin }) {
           />
         </Card>
 
-        {/* Footer Note */}
         <View style={styles.footerContainer}>
           <Text style={styles.footerText}>
             PupilScholar Cloud • Secure Campus Network
           </Text>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={saveModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => handleSaveChoice(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetTitleRow}>
+                <View style={styles.modalIconWrap}>
+                  <Ionicons name="key-outline" size={20} color={colors.primary} />
+                </View>
+                <Text style={styles.modalTitle}>Save password?</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => handleSaveChoice(false)}
+                disabled={isFinalizing}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.credPreviewCard}>
+              <View style={styles.credPreviewRow}>
+                <Ionicons name="person-outline" size={16} color={colors.textSecondary} />
+                <Text
+                  style={styles.credPreviewText}
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                >
+                  {pendingCredentials?.identifier}
+                </Text>
+              </View>
+              <View style={styles.credDivider} />
+              <View style={styles.credPreviewRow}>
+                <Ionicons name="lock-closed-outline" size={16} color={colors.textSecondary} />
+                <Text style={styles.credPasswordDots}>••••••••••</Text>
+              </View>
+            </View>
+
+            <Text style={styles.modalBody}>
+              Auto-fill your credentials on future logins.
+            </Text>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalBtnSecondary}
+                onPress={() => handleSaveChoice(false)}
+                disabled={isFinalizing}
+              >
+                <Text style={styles.modalBtnSecondaryText}>Not Now</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalBtnPrimary}
+                onPress={() => handleSaveChoice(true)}
+                disabled={isFinalizing}
+              >
+                <Text style={styles.modalBtnPrimaryText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -304,49 +363,33 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
   },
-  roleHeading: {
+  cardHeading: {
+    ...typography.title,
+    color: colors.text,
+    marginBottom: 4,
+  },
+  cardSubheading: {
     ...typography.caption,
-    fontWeight: '700',
     color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: spacing.xs + 2,
-  },
-  roleGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
     marginBottom: spacing.md,
-    gap: spacing.xs + 2,
   },
-  roleCard: {
-    width: '48.5%',
+  helperRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  clearSavedBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.sm,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    gap: 4,
+    paddingVertical: 4,
   },
-  roleCardActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  roleCardText: {
-    fontSize: 13,
+  clearSavedText: {
+    ...typography.caption,
+    color: colors.textSecondary,
     fontWeight: '600',
-    color: colors.text,
-  },
-  roleCardTextActive: {
-    color: colors.white,
-  },
-  forgotPassword: {
-    alignSelf: 'flex-end',
-    marginVertical: spacing.sm,
   },
   forgotPasswordText: {
     ...typography.caption,
@@ -363,5 +406,118 @@ const styles = StyleSheet.create({
   footerText: {
     ...typography.caption,
     color: colors.textMuted,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm + 2,
+    paddingBottom: spacing.xl,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.md,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  sheetTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  modalIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitle: {
+    ...typography.subtitle,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  credPreviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.sm + 2,
+  },
+  credPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 3,
+  },
+  credDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  credPreviewText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  credPasswordDots: {
+    fontSize: 14,
+    letterSpacing: 2,
+    color: colors.textSecondary,
+  },
+  modalBody: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.md + 2,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    width: '100%',
+  },
+  modalBtnSecondary: {
+    flex: 1,
+    paddingVertical: spacing.sm + 4,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  modalBtnSecondaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  modalBtnPrimary: {
+    flex: 1,
+    paddingVertical: spacing.sm + 4,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+  },
+  modalBtnPrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.white,
   },
 });

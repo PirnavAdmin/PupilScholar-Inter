@@ -31,12 +31,15 @@ function leaveVariant(status) {
 export default function FacultyLeaveScreen() {
   const { staffId, selectedAcademicYear } = useFaculty();
   const [categories, setCategories] = useState([]);
+  const [leaveSummary, setLeaveSummary] = useState(null);
+  const [balance, setBalance] = useState(null);
   const [leaves, setLeaves] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedCatId, setSelectedCatId] = useState(null);
+  const [customCategoryName, setCustomCategoryName] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [reason, setReason] = useState('');
@@ -44,22 +47,35 @@ export default function FacultyLeaveScreen() {
 
   const loadLeaveData = useCallback(async () => {
     try {
-      const [catRes, histRes, holRes] = await Promise.all([
+      const [catRes, sumRes, histRes, holRes] = await Promise.allSettled([
         facultyApi.getLeaveCategories(),
+        facultyApi.getLeaveCategorySummary(),
         facultyApi.getMyLeaveHistory(),
         facultyApi.getHolidays(),
       ]);
-      const catList = Array.isArray(catRes.data) ? catRes.data : [];
+      const catList =
+        catRes.status === 'fulfilled' && Array.isArray(catRes.value?.data)
+          ? catRes.value.data
+          : [];
       setCategories(catList);
-      if (catList.length > 0 && !selectedCatId) {
-        setSelectedCatId(catList[0].leaveCategoryId);
+      if (catList.length > 0) {
+        setSelectedCatId((prev) => prev || catList[0].leaveCategoryId);
       }
-      setLeaves(Array.isArray(histRes.data?.history) ? histRes.data.history : []);
-      setHolidays(Array.isArray(holRes.data) ? holRes.data : []);
+      if (sumRes.status === 'fulfilled' && sumRes.value?.data) {
+        setLeaveSummary(sumRes.value.data);
+      }
+      const histData = histRes.status === 'fulfilled' ? histRes.value?.data : null;
+      setLeaves(Array.isArray(histData?.history) ? histData.history : []);
+      if (histData?.balance) setBalance(histData.balance);
+      setHolidays(
+        holRes.status === 'fulfilled' && Array.isArray(holRes.value?.data)
+          ? holRes.value.data
+          : []
+      );
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not load leave data.');
     }
-  }, [selectedCatId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,25 +125,51 @@ export default function FacultyLeaveScreen() {
       Alert.alert('Validation', 'Please enter From Date (YYYY-MM-DD), To Date, and Reason.');
       return;
     }
+    if (selectedCatId === 'OTHER' && !customCategoryName.trim()) {
+      Alert.alert('Validation', 'Please enter a custom leave category name.');
+      return;
+    }
     if (effectiveDays <= 0) {
       Alert.alert('Validation', 'Selected date range has 0 working days (Sundays & holidays excluded).');
       return;
     }
-    const cat = categories.find((c) => c.leaveCategoryId === selectedCatId);
     setSubmitting(true);
     try {
+      let resolvedCatId = selectedCatId;
+      let resolvedCatName =
+        categories.find((c) => c.leaveCategoryId === selectedCatId)?.categoryName ||
+        'Casual Leave';
+
+      if (selectedCatId === 'OTHER') {
+        resolvedCatName = customCategoryName.trim();
+        const code = resolvedCatName
+          .split(/\s+/)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('')
+          .slice(0, 4) || 'OTH';
+        const created = await facultyApi
+          .createLeaveCategory({
+            categoryName: resolvedCatName,
+            categoryCode: code,
+            annualQuota: 5,
+          })
+          .catch(() => null);
+        resolvedCatId = created?.data?.leaveCategoryId || created?.data?.id || null;
+      }
+
       await facultyApi.applyLeave({
         staffId,
-        leaveCategoryId: selectedCatId || 1,
-        leaveCategoryName: cat?.categoryName || 'Casual Leave',
-        leaveType: cat?.categoryName?.split(' ')[0] || 'Casual',
+        leaveCategoryId: resolvedCatId || 1,
+        leaveCategoryName: resolvedCatName,
+        leaveType: resolvedCatName.split(' ')[0] || 'Casual',
         startDate: fromDate.trim(),
         endDate: toDate.trim(),
         totalDays: effectiveDays,
         reason: reason.trim(),
-        academicYearId: selectedAcademicYear?.id,
+        academicYearId: selectedAcademicYear?.academicYearId || selectedAcademicYear?.id,
       });
       setModalOpen(false);
+      setCustomCategoryName('');
       setFromDate('');
       setToDate('');
       setReason('');
@@ -139,6 +181,66 @@ export default function FacultyLeaveScreen() {
       setSubmitting(false);
     }
   };
+
+  const kpiCards = useMemo(() => {
+    const badges = Array.isArray(leaveSummary?.badges) ? leaveSummary.badges : [];
+    const palette = [colors.success, colors.secondary, colors.warning, colors.primary, '#7C3AED', '#0EA5E9'];
+    const cards = [];
+
+    if (balance) {
+      cards.push({
+        key: 'annual-balance',
+        title: 'Annual Balance',
+        value: `${balance.remaining ?? '--'} / ${balance.total ?? '--'}`,
+        subtitle: `Used: ${balance.used ?? 0} days`,
+        icon: 'pie-chart-outline',
+        color: colors.primary,
+      });
+    }
+
+    if (badges.length > 0) {
+      badges.forEach((b, idx) => {
+        const kw = String(b.label || b.code || '').toLowerCase();
+        const used = leaves
+          .filter(
+            (l) =>
+              String(l.status || '').toLowerCase() === 'approved' &&
+              `${l.leaveType || ''} ${l.leaveCategoryName || ''}`.toLowerCase().includes(kw)
+          )
+          .reduce((sum, l) => sum + Number(l.totalDays || 0), 0);
+        const quota = Number(b.days || 0);
+        cards.push({
+          key: b.code || `badge-${idx}`,
+          title: `${b.label || b.code} (${b.code || ''})`,
+          value: `${Math.max(0, quota - used)} / ${quota}`,
+          subtitle: 'Days Left',
+          icon: 'calendar-outline',
+          color: palette[idx % palette.length],
+        });
+      });
+    } else {
+      categories.slice(0, 6).forEach((c, idx) => {
+        const kw = String(c.categoryName || c.categoryCode || '').toLowerCase();
+        const quota = Number(c.annualQuota || 0);
+        const used = leaves
+          .filter(
+            (l) =>
+              String(l.status || '').toLowerCase() === 'approved' &&
+              `${l.leaveType || ''} ${l.leaveCategoryName || ''}`.toLowerCase().includes(kw)
+          )
+          .reduce((sum, l) => sum + Number(l.totalDays || 0), 0);
+        cards.push({
+          key: String(c.leaveCategoryId || idx),
+          title: `${c.categoryName} (${c.categoryCode || ''})`,
+          value: quota > 0 ? `${Math.max(0, quota - used)} / ${quota}` : 'Live',
+          subtitle: 'Days Left',
+          icon: 'calendar-outline',
+          color: palette[idx % palette.length],
+        });
+      });
+    }
+    return cards;
+  }, [leaveSummary, balance, categories, leaves]);
 
   const handleCancel = (leave) => {
     const id = leave.staffLeaveRequestId || leave.id;
@@ -166,10 +268,16 @@ export default function FacultyLeaveScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.kpiGrid}>
-          <KpiStatCard title="Casual (CL)" value={getCategoryBalance('casual', 12)} subtitle="Days Left" icon="calendar-outline" color={colors.success} />
-          <KpiStatCard title="Sick (SL)" value={getCategoryBalance('sick', 10)} subtitle="Days Left" icon="medkit-outline" color={colors.secondary} />
-          <KpiStatCard title="Earned (EL)" value={getCategoryBalance('earned', 15)} subtitle="Days Left" icon="star-outline" color={colors.warning} />
-          <KpiStatCard title="On-Duty (OD)" value={getCategoryBalance('duty', 8)} subtitle="Days Left" icon="briefcase-outline" color="#7C3AED" />
+          {kpiCards.map((c) => (
+            <KpiStatCard
+              key={c.key}
+              title={c.title}
+              value={c.value}
+              subtitle={c.subtitle}
+              icon={c.icon}
+              color={c.color}
+            />
+          ))}
         </View>
 
         <Button
@@ -192,6 +300,14 @@ export default function FacultyLeaveScreen() {
               <Badge text={l.status} variant={leaveVariant(l.status)} />
             </View>
             <Text style={styles.leaveReason}>{l.reason}</Text>
+            {l.approverName ? (
+              <Text style={styles.leaveMeta}>Reviewed by: {l.approverName}</Text>
+            ) : null}
+            {l.rejectionReason ? (
+              <Text style={[styles.leaveMeta, { color: colors.danger }]}>
+                Note: {l.rejectionReason}
+              </Text>
+            ) : null}
             {l.status === 'Pending' && (
               <Button
                 title="Cancel Application"
@@ -231,7 +347,24 @@ export default function FacultyLeaveScreen() {
                     </TouchableOpacity>
                   );
                 })}
+                <TouchableOpacity
+                  style={[styles.catChip, selectedCatId === 'OTHER' && styles.catChipActive]}
+                  onPress={() => setSelectedCatId('OTHER')}
+                >
+                  <Text style={[styles.catText, selectedCatId === 'OTHER' && styles.catTextActive]}>
+                    Others (Custom)
+                  </Text>
+                </TouchableOpacity>
               </View>
+
+              {selectedCatId === 'OTHER' && (
+                <Input
+                  label="Custom Leave Category Name"
+                  placeholder="e.g. Research Duty Leave"
+                  value={customCategoryName}
+                  onChangeText={setCustomCategoryName}
+                />
+              )}
 
               <Input label="From Date (YYYY-MM-DD)" placeholder="2026-12-10" value={fromDate} onChangeText={setFromDate} icon="calendar-outline" />
               <Input label="To Date (YYYY-MM-DD)" placeholder="2026-12-11" value={toDate} onChangeText={setToDate} icon="calendar-outline" />
@@ -261,6 +394,7 @@ const styles = StyleSheet.create({
   leaveType: { fontSize: 15, fontWeight: '700', color: colors.text },
   leaveDates: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   leaveReason: { fontSize: 13, color: colors.text, marginTop: spacing.xs + 2 },
+  leaveMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: borderRadius.xl, borderTopRightRadius: borderRadius.xl, maxHeight: '85%' },
   modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },

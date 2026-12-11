@@ -30,7 +30,7 @@ export function resolveMediaUrl(filePath = '') {
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 20000,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -65,13 +65,70 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor: Handle Global 401 Unauthorized
+// Response Interceptor: Handle expired / rejected JWT cleanly
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+
+function decodeBase64Url(input) {
+  let str = String(input || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (str.length % 4 !== 0) str += '=';
+  if (typeof atob === 'function') return atob(str);
+  let output = '';
+  let i = 0;
+  while (i < str.length) {
+    const enc1 = BASE64_CHARS.indexOf(str.charAt(i++));
+    const enc2 = BASE64_CHARS.indexOf(str.charAt(i++));
+    const enc3 = BASE64_CHARS.indexOf(str.charAt(i++));
+    const enc4 = BASE64_CHARS.indexOf(str.charAt(i++));
+    const chr1 = (enc1 << 2) | (enc2 >> 4);
+    const chr2 = ((enc2 & 15) << 4) | (enc3 >> 2);
+    const chr3 = ((enc3 & 3) << 6) | enc4;
+    output += String.fromCharCode(chr1);
+    if (enc3 !== 64 && enc3 !== -1) output += String.fromCharCode(chr2);
+    if (enc4 !== 64 && enc4 !== -1) output += String.fromCharCode(chr3);
+  }
+  return output;
+}
+
+export function isJwtExpired(token) {
+  if (!token || typeof token !== 'string') return true;
+  const parts = token.split('.');
+  if (parts.length < 2) return false;
+  try {
+    const json = decodeBase64Url(parts[1]);
+    const payload = JSON.parse(json);
+    if (typeof payload?.exp === 'number') {
+      return payload.exp * 1000 <= Date.now() + 5000;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+let unauthorizedHandler = null;
+let handlingUnauthorized = false;
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = typeof fn === 'function' ? fn : null;
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     if (error.response && error.response.status === 401) {
-      console.warn('Session expired or unauthorized. Clearing stored token...');
-      await storage.clearSession();
+      const reqUrl = String(error.config?.url || '');
+      const isAuthReq = /auth\/login/i.test(reqUrl);
+      const isOptionalPerm = /roles\/my-permissions/i.test(reqUrl);
+      if (!isAuthReq && !isOptionalPerm && unauthorizedHandler && !handlingUnauthorized) {
+        handlingUnauthorized = true;
+        try {
+          await unauthorizedHandler();
+        } finally {
+          setTimeout(() => {
+            handlingUnauthorized = false;
+          }, 1500);
+        }
+      }
     }
     return Promise.reject(error);
   }
@@ -161,10 +218,18 @@ export const authApi = {
         payload.data?.accessToken;
 
       const rawUser = payload.user || payload.User || payload.data?.user || {};
-      const resolvedRole = normalizeUserRole(
-        rawUser.role || payload.role || payload.Role || selectedRole,
-        selectedRole
-      );
+      const backendRoleCandidate =
+        rawUser.role ||
+        rawUser.Role ||
+        rawUser.userRole ||
+        rawUser.staffType ||
+        rawUser.portalRole ||
+        (Array.isArray(rawUser.roles) ? rawUser.roles[0] : '') ||
+        payload.role ||
+        payload.Role ||
+        (Array.isArray(payload.roles) ? payload.roles[0] : '') ||
+        selectedRole;
+      const resolvedRole = normalizeUserRole(backendRoleCandidate, selectedRole);
 
       if (!token) {
         throw new Error(payload.message || payload.Message || 'No access token returned');

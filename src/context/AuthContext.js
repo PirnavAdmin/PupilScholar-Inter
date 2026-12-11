@@ -1,12 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { storage } from '../services/storage';
-import { authApi, normalizeUserRole } from '../services/api';
+import {
+  authApi,
+  normalizeUserRole,
+  isJwtExpired,
+  setUnauthorizedHandler,
+} from '../services/api';
 
 const AuthContext = createContext({
   user: null,
   token: null,
   isLoading: true,
   login: async () => {},
+  completeLogin: async () => {},
   logout: async () => {},
 });
 
@@ -15,18 +21,37 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore stored session on startup
+  const logout = useCallback(async () => {
+    try {
+      await storage.clearSession();
+      setToken(null);
+      setUser(null);
+    } catch (error) {
+      console.error('Failed to log out cleanly:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
+  // Restore stored session on startup (drop expired JWT cleanly so LoginScreen auto-fills)
   useEffect(() => {
     async function loadStoredAuth() {
       try {
         const storedToken = await storage.getToken();
         const storedUser = await storage.getUser();
         if (storedToken && storedUser) {
-          setToken(storedToken);
-          setUser({
-            ...storedUser,
-            role: normalizeUserRole(storedUser.role),
-          });
+          if (isJwtExpired(storedToken)) {
+            await storage.clearSession();
+          } else {
+            setToken(storedToken);
+            setUser({
+              ...storedUser,
+              role: normalizeUserRole(storedUser.role),
+            });
+          }
         }
       } catch (e) {
         console.error('Failed to load initial auth state:', e);
@@ -37,7 +62,22 @@ export function AuthProvider({ children }) {
     loadStoredAuth();
   }, []);
 
-  const login = async ({ role, identifier, password }) => {
+  const completeLogin = async (data, fallbackRole = 'STUDENT') => {
+    if (!data || !data.token) {
+      throw new Error(data?.message || 'Authentication failed');
+    }
+    const normalizedUser = {
+      ...data.user,
+      role: normalizeUserRole(data.user?.role, fallbackRole),
+    };
+    await storage.saveToken(data.token);
+    await storage.saveUser(normalizedUser);
+    setToken(data.token);
+    setUser(normalizedUser);
+    return { ...data, user: normalizedUser };
+  };
+
+  const login = async ({ role, identifier, password, deferCommit = false }) => {
     try {
       const data = await authApi.login({ role, identifier, password });
       if (data && data.token) {
@@ -45,11 +85,11 @@ export function AuthProvider({ children }) {
           ...data.user,
           role: normalizeUserRole(data.user?.role, role),
         };
-        await storage.saveToken(data.token);
-        await storage.saveUser(normalizedUser);
-        setToken(data.token);
-        setUser(normalizedUser);
-        return { ...data, user: normalizedUser };
+        const result = { ...data, user: normalizedUser };
+        if (deferCommit) {
+          return result;
+        }
+        return await completeLogin(result, role);
       }
       throw new Error(data?.message || 'Authentication failed');
     } catch (error) {
@@ -57,18 +97,8 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const logout = async () => {
-    try {
-      await storage.clearSession();
-      setToken(null);
-      setUser(null);
-    } catch (error) {
-      console.error('Failed to log out cleanly:', error);
-    }
-  };
-
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, completeLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

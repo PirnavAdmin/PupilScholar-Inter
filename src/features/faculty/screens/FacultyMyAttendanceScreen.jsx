@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -40,6 +40,27 @@ function logBadgeVariant(status) {
   return 'neutral';
 }
 
+function parseClockToMinutes(timeStr) {
+  if (!timeStr) return null;
+  const s = String(timeStr).trim().toUpperCase();
+  const isoMatch = s.match(/T(\d{2}):(\d{2})/);
+  if (isoMatch) return parseInt(isoMatch[1], 10) * 60 + parseInt(isoMatch[2], 10);
+  const m = s.match(/(\d{1,2}):(\d{2})(?:\s*(AM|PM))?/);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  if (m[3] === 'PM' && hh < 12) hh += 12;
+  if (m[3] === 'AM' && hh === 12) hh = 0;
+  return hh * 60 + mm;
+}
+
+function formatDurationMinutes(mins) {
+  if (mins === null || mins < 0) return '--';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
 export default function FacultyMyAttendanceScreen() {
   const { todayAttendance, setTodayAttendance } = useFaculty();
   const [period, setPeriod] = useState('week');
@@ -47,6 +68,7 @@ export default function FacultyMyAttendanceScreen() {
   const [metrics, setMetrics] = useState({});
   const [refreshing, setRefreshing] = useState(false);
   const [punchLoading, setPunchLoading] = useState(false);
+  const [liveHoursLabel, setLiveHoursLabel] = useState(null);
 
   // Regularization Modal
   const [regLog, setRegLog] = useState(null);
@@ -55,6 +77,29 @@ export default function FacultyMyAttendanceScreen() {
   const [reqOutTime, setReqOutTime] = useState('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const updateTicker = () => {
+      const inRaw = todayAttendance?.checkInTime || todayAttendance?.inTime;
+      const outRaw = todayAttendance?.checkOutTime || todayAttendance?.outTime;
+      const inMin = parseClockToMinutes(inRaw);
+      if (inMin === null) {
+        setLiveHoursLabel(null);
+        return;
+      }
+      if (outRaw && outRaw !== '--' && outRaw !== '--:--') {
+        const outMin = parseClockToMinutes(outRaw);
+        setLiveHoursLabel(outMin !== null ? formatDurationMinutes(outMin - inMin) : null);
+        return;
+      }
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      setLiveHoursLabel(`${formatDurationMinutes(Math.max(0, nowMin - inMin))} (Active)`);
+    };
+    updateTicker();
+    const timer = setInterval(updateTicker, 30000);
+    return () => clearInterval(timer);
+  }, [todayAttendance]);
 
   const loadData = useCallback(async () => {
     try {
@@ -111,7 +156,18 @@ export default function FacultyMyAttendanceScreen() {
   };
 
   const openRegularize = (log) => {
-    setRegLog(log);
+    const rawDate = log.rawDate || log.attendanceDate || new Date().toISOString().split('T')[0];
+    const target = new Date(rawDate);
+    const today = new Date();
+    const diffDays = Math.floor((today - target) / (1000 * 60 * 60 * 24));
+    if (!Number.isNaN(diffDays) && diffDays > 30) {
+      Alert.alert(
+        'Cutoff Window Exceeded',
+        'Attendance regularization is allowed only within 30 days of the attendance date.'
+      );
+      return;
+    }
+    setRegLog({ ...log, rawDate });
     setRegType(
       log.status === 'Missed Checkout'
         ? 'Missed Checkout'
@@ -119,8 +175,9 @@ export default function FacultyMyAttendanceScreen() {
         ? 'Late Attendance'
         : 'Absent'
     );
-    setReqInTime('');
-    setReqOutTime('');
+    const cleanTime = (v) => (!v || v === '--' || v === '--:--' ? '' : String(v));
+    setReqInTime(cleanTime(log.inTime));
+    setReqOutTime(cleanTime(log.outTime));
     setReason('');
   };
 
@@ -155,7 +212,11 @@ export default function FacultyMyAttendanceScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <SelfPunchCard
-          attendance={todayAttendance}
+          attendance={
+            liveHoursLabel
+              ? { ...todayAttendance, hoursWorked: todayAttendance?.hoursWorked || liveHoursLabel }
+              : todayAttendance
+          }
           onCheckIn={handleCheckIn}
           onCheckOut={handleCheckOut}
           onRegularize={() =>
@@ -163,12 +224,19 @@ export default function FacultyMyAttendanceScreen() {
               rawDate: new Date().toISOString().split('T')[0],
               date: 'Today',
               status: 'Missed Checkout',
-              inTime: todayAttendance?.inTime || '--',
+              inTime: todayAttendance?.inTime || todayAttendance?.checkInTime || '--',
               outTime: '--',
             })
           }
           loading={punchLoading}
         />
+
+        {liveHoursLabel ? (
+          <View style={styles.liveTickerBar}>
+            <Ionicons name="time-outline" size={16} color={colors.primary} />
+            <Text style={styles.liveTickerText}>Today's Logged Working Hours: {liveHoursLabel}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.kpiGrid}>
           <KpiStatCard title="Working Days" value={metrics.workingDays || '--'} subtitle={metrics.workingDaysSub} icon="calendar-outline" color={colors.primary} />
@@ -193,37 +261,64 @@ export default function FacultyMyAttendanceScreen() {
           })}
         </View>
 
-        {logs.map((log, idx) => (
-          <Card key={log.id || idx} style={styles.logCard} padding={spacing.md}>
-            <View style={styles.logTop}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.logDate}>
-                  {log.day} • {log.date}
-                </Text>
-                <Text style={styles.logShift}>{log.shift}</Text>
+        {logs.map((log, idx) => {
+          const inTime = log.inTime || log.checkInTime || '--';
+          const outTime = log.outTime || log.checkOutTime || '--';
+          const computedHrs =
+            log.hours ||
+            log.workingHours ||
+            (() => {
+              const s = parseClockToMinutes(inTime);
+              const e = parseClockToMinutes(outTime);
+              return s !== null && e !== null ? formatDurationMinutes(e - s) : '--';
+            })();
+          const regStatus = String(log.regularizationState || '').toLowerCase();
+          const regVariant = regStatus.includes('approv')
+            ? 'success'
+            : regStatus.includes('reject')
+            ? 'danger'
+            : 'info';
+          return (
+            <Card key={log.id || idx} style={styles.logCard} padding={spacing.md}>
+              <View style={styles.logTop}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.logDate}>
+                    {log.day} • {log.date}
+                  </Text>
+                  <Text style={styles.logShift}>
+                    {log.holidayName ? `Holiday: ${log.holidayName}` : log.shift || 'Standard Shift'}
+                  </Text>
+                </View>
+                <Badge text={log.status} variant={logBadgeVariant(log.status)} />
               </View>
-              <Badge text={log.status} variant={logBadgeVariant(log.status)} />
-            </View>
 
-            <View style={styles.timesRow}>
-              <Text style={styles.timeText}>In: {log.inTime || '--'}</Text>
-              <Text style={styles.timeText}>Out: {log.outTime || '--'}</Text>
-              <Text style={styles.timeText}>Hrs: {log.hours || '--'}</Text>
-            </View>
+              <View style={styles.timesRow}>
+                <Text style={styles.timeText}>In: {inTime}</Text>
+                <Text style={styles.timeText}>Out: {outTime}</Text>
+                <Text style={styles.timeText}>Hrs: {computedHrs}</Text>
+              </View>
 
-            {log.regularizationState ? (
-              <Badge text={`Regularization: ${log.regularizationState}`} variant="info" style={{ marginTop: spacing.xs }} />
-            ) : log.canRegularize ? (
-              <Button
-                title="Regularize"
-                variant="outline"
-                size="sm"
-                style={{ marginTop: spacing.sm }}
-                onPress={() => openRegularize(log)}
-              />
-            ) : null}
-          </Card>
-        ))}
+              {log.regularizationState ? (
+                <View style={{ marginTop: spacing.xs, gap: 4 }}>
+                  <Badge text={`Regularization: ${log.regularizationState}`} variant={regVariant} />
+                  {log.regularizationAdminRemarks ? (
+                    <Text style={styles.adminRemarks}>
+                      Admin Note: {log.regularizationAdminRemarks}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : log.canRegularize ? (
+                <Button
+                  title="Regularize"
+                  variant="outline"
+                  size="sm"
+                  style={{ marginTop: spacing.sm }}
+                  onPress={() => openRegularize(log)}
+                />
+              ) : null}
+            </Card>
+          );
+        })}
       </ScrollView>
 
       {/* Regularization Modal */}
@@ -333,4 +428,16 @@ const styles = StyleSheet.create({
   typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   typeText: { fontSize: 12, fontWeight: '600', color: colors.text },
   typeTextActive: { color: colors.white },
+  liveTickerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primaryLight,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    marginBottom: spacing.sm,
+  },
+  liveTickerText: { ...typography.caption, fontWeight: '700', color: colors.primary },
+  adminRemarks: { ...typography.caption, color: colors.textSecondary, fontStyle: 'italic' },
 });

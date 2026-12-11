@@ -33,6 +33,7 @@ import TransportSettingsScreen from '../features/transport-manager/screens/Trans
 
 // Teaching Staff (Faculty) context and pushable screens
 import { FacultyProvider } from '../features/faculty/context/FacultyContext';
+import FacultyClassesScreen from '../features/faculty/screens/FacultyClassesScreen';
 import FacultyExamDutiesScreen from '../features/faculty/screens/FacultyExamDutiesScreen';
 import FacultyMyAttendanceScreen from '../features/faculty/screens/FacultyMyAttendanceScreen';
 import FacultyLeaveScreen from '../features/faculty/screens/FacultyLeaveScreen';
@@ -108,6 +109,11 @@ function FacultyPortalStack({ onLogout }) {
         <FacultyStack.Screen name="FacultyDrawer" options={{ headerShown: false }}>
           {(props) => <FacultyNavigator {...props} onLogout={onLogout} />}
         </FacultyStack.Screen>
+        <FacultyStack.Screen
+          name="FacultyClasses"
+          component={FacultyClassesScreen}
+          options={{ title: 'My Classes' }}
+        />
         <FacultyStack.Screen
           name="FacultyExamDuties"
           component={FacultyExamDutiesScreen}

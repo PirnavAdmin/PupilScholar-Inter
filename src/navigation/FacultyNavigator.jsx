@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Alert,
+  Image,
 } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
@@ -16,7 +17,7 @@ import { useFaculty } from '../features/faculty/context/FacultyContext';
 import { useAuth } from '../context/AuthContext';
 import AcademicContextModal from '../features/faculty/components/AcademicContextModal';
 import FacultyHomeScreen from '../features/faculty/screens/FacultyHomeScreen';
-import FacultyClassesTimetableScreen from '../features/faculty/screens/FacultyClassesTimetableScreen';
+import FacultyTimetableScreen from '../features/faculty/screens/FacultyTimetableScreen';
 import FacultyStudentAttendanceScreen from '../features/faculty/screens/FacultyStudentAttendanceScreen';
 import FacultyMarksScreen from '../features/faculty/screens/FacultyMarksScreen';
 import FacultyProfileScreen from '../features/faculty/screens/FacultyProfileScreen';
@@ -29,34 +30,35 @@ const DRAWER_GROUPS = [
   {
     title: 'MAIN',
     items: [
-      { label: 'Dashboard', icon: 'home-outline', route: 'HomeTab', isTab: true, requiresUnlock: true },
-      { label: 'Alerts & Notifications', icon: 'notifications-outline', route: 'FacultyNotifications', isTab: false, requiresUnlock: false, showBadge: true },
+      { label: 'Dashboard', icon: 'home-outline', route: 'HomeTab', isTab: true, requiresUnlock: true, permissionKey: 'dashboard' },
+      { label: 'Alerts & Notifications', icon: 'notifications-outline', route: 'FacultyNotifications', isTab: false, requiresUnlock: false, showBadge: true, permissionKey: 'notifications' },
     ],
   },
   {
     title: 'ACADEMICS',
     items: [
-      { label: 'Classes & Timetable', icon: 'calendar-outline', route: 'ClassesTab', isTab: true, requiresUnlock: true },
-      { label: 'Student Attendance', icon: 'checkbox-outline', route: 'AttendanceTab', isTab: true, requiresUnlock: true },
-      { label: 'Marks Entry', icon: 'create-outline', route: 'MarksTab', isTab: true, requiresUnlock: true },
-      { label: 'Exam & Invigilation Duties', icon: 'ribbon-outline', route: 'FacultyExamDuties', isTab: false, requiresUnlock: true },
+      { label: 'My Timetable', icon: 'time-outline', route: 'TimetableTab', isTab: true, requiresUnlock: true, permissionKey: 'timetable' },
+      { label: 'My Classes', icon: 'book-outline', route: 'FacultyClasses', isTab: false, requiresUnlock: true, permissionKey: 'classes' },
+      { label: 'Student Attendance', icon: 'checkbox-outline', route: 'AttendanceTab', isTab: true, requiresUnlock: true, permissionKey: 'attendance' },
+      { label: 'Marks Entry', icon: 'create-outline', route: 'MarksTab', isTab: true, requiresUnlock: true, permissionKey: 'marks' },
+      { label: 'Exam & Invigilation Duties', icon: 'ribbon-outline', route: 'FacultyExamDuties', isTab: false, requiresUnlock: true, permissionKey: 'examduties' },
     ],
   },
   {
     title: 'HR & FINANCE',
     items: [
-      { label: 'My Attendance & Punch', icon: 'finger-print-outline', route: 'FacultyMyAttendance', isTab: false, requiresUnlock: true },
-      { label: 'Staff Leave Requests', icon: 'briefcase-outline', route: 'FacultyLeave', isTab: false, requiresUnlock: true },
-      { label: 'Salary & Payslips', icon: 'wallet-outline', route: 'FacultyPayslips', isTab: false, requiresUnlock: true },
-      { label: 'Reimbursements & Claims', icon: 'receipt-outline', route: 'FacultyReimbursements', isTab: false, requiresUnlock: true },
+      { label: 'My Attendance & Punch', icon: 'finger-print-outline', route: 'FacultyMyAttendance', isTab: false, requiresUnlock: true, permissionKey: 'myattendance' },
+      { label: 'Staff Leave Requests', icon: 'briefcase-outline', route: 'FacultyLeave', isTab: false, requiresUnlock: true, permissionKey: 'leave' },
+      { label: 'Salary & Payslips', icon: 'wallet-outline', route: 'FacultyPayslips', isTab: false, requiresUnlock: true, permissionKey: 'payslips' },
+      { label: 'Reimbursements & Claims', icon: 'receipt-outline', route: 'FacultyReimbursements', isTab: false, requiresUnlock: true, permissionKey: 'reimbursements' },
     ],
   },
   {
     title: 'ADMINISTRATION',
     items: [
-      { label: 'Holiday Calendar', icon: 'sunny-outline', route: 'FacultyHolidays', isTab: false, requiresUnlock: false },
-      { label: 'My Profile & Onboarding', icon: 'person-circle-outline', route: 'ProfileTab', isTab: true, requiresUnlock: false },
-      { label: 'Settings & Security', icon: 'settings-outline', route: 'FacultySettings', isTab: false, requiresUnlock: false },
+      { label: 'Holiday Calendar', icon: 'sunny-outline', route: 'FacultyHolidays', isTab: false, requiresUnlock: false, permissionKey: 'holidays' },
+      { label: 'My Profile & Onboarding', icon: 'person-circle-outline', route: 'ProfileTab', isTab: true, requiresUnlock: false, permissionKey: 'profile' },
+      { label: 'Settings & Security', icon: 'settings-outline', route: 'FacultySettings', isTab: false, requiresUnlock: false, permissionKey: 'settings' },
     ],
   },
 ];
@@ -121,7 +123,7 @@ function FacultyBottomTabs({ onLogout }) {
         tabBarIcon: ({ focused, color, size }) => {
           let iconName = 'home-outline';
           if (route.name === 'HomeTab') iconName = focused ? 'home' : 'home-outline';
-          else if (route.name === 'ClassesTab') iconName = focused ? 'calendar' : 'calendar-outline';
+          else if (route.name === 'TimetableTab') iconName = focused ? 'time' : 'time-outline';
           else if (route.name === 'AttendanceTab') iconName = focused ? 'checkbox' : 'checkbox-outline';
           else if (route.name === 'MarksTab') iconName = focused ? 'create' : 'create-outline';
           else if (route.name === 'ProfileTab') iconName = focused ? 'person-circle' : 'person-circle-outline';
@@ -136,9 +138,9 @@ function FacultyBottomTabs({ onLogout }) {
         listeners={{ tabPress: blockLockedTab }}
       />
       <Tab.Screen
-        name="ClassesTab"
-        component={FacultyClassesTimetableScreen}
-        options={{ title: 'Classes & Timetable', tabBarLabel: 'Classes' }}
+        name="TimetableTab"
+        component={FacultyTimetableScreen}
+        options={{ title: 'My Timetable', tabBarLabel: 'Timetable' }}
         listeners={{ tabPress: blockLockedTab }}
       />
       <Tab.Screen
@@ -166,14 +168,17 @@ function FacultyBottomTabs({ onLogout }) {
 function FacultyDrawerContent({ navigation, onLogout }) {
   const {
     profile,
+    photoUrl,
     selectedCampus,
     selectedBoard,
     selectedAcademicYear,
     unreadNotifications,
+    canAccessModule,
     isPortalUnlocked,
   } = useFaculty();
   const { user, logout } = useAuth();
   const [contextOpen, setContextOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
 
   const displayName =
     profile?.fullName ||
@@ -225,7 +230,15 @@ function FacultyDrawerContent({ navigation, onLogout }) {
         <View style={styles.drawerHeader}>
           <View style={styles.drawerHeaderTop}>
             <View style={styles.drawerAvatar}>
-              <Text style={styles.drawerAvatarText}>{initials}</Text>
+              {photoUrl && !imgError ? (
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={{ width: 46, height: 46, borderRadius: 23 }}
+                  onError={() => setImgError(true)}
+                />
+              ) : (
+                <Text style={styles.drawerAvatarText}>{initials}</Text>
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.drawerName} numberOfLines={1}>
@@ -259,38 +272,44 @@ function FacultyDrawerContent({ navigation, onLogout }) {
 
         {/* Grouped Menu Sections */}
         <View style={styles.menuBody}>
-          {DRAWER_GROUPS.map((group) => (
-            <View key={group.title} style={styles.groupBlock}>
-              <Text style={styles.groupTitle}>{group.title}</Text>
-              {group.items.map((item) => {
-                const locked = !isPortalUnlocked && item.requiresUnlock;
-                return (
-                  <TouchableOpacity
-                    key={item.route}
-                    style={[styles.menuRow, locked && styles.menuRowLocked]}
-                    onPress={() => handlePressItem(item)}
-                  >
-                    <Ionicons
-                      name={locked ? 'lock-closed-outline' : item.icon}
-                      size={20}
-                      color={locked ? colors.textMuted : colors.primary}
-                    />
-                    <Text
-                      style={[styles.menuLabel, locked && { color: colors.textMuted }]}
-                      numberOfLines={1}
+          {DRAWER_GROUPS.map((group) => {
+            const visibleItems = group.items.filter(
+              (item) => !item.permissionKey || canAccessModule(item.permissionKey)
+            );
+            if (visibleItems.length === 0) return null;
+            return (
+              <View key={group.title} style={styles.groupBlock}>
+                <Text style={styles.groupTitle}>{group.title}</Text>
+                {visibleItems.map((item) => {
+                  const locked = !isPortalUnlocked && item.requiresUnlock;
+                  return (
+                    <TouchableOpacity
+                      key={item.route}
+                      style={[styles.menuRow, locked && styles.menuRowLocked]}
+                      onPress={() => handlePressItem(item)}
                     >
-                      {item.label}
-                    </Text>
-                    {item.showBadge && unreadNotifications > 0 ? (
-                      <View style={styles.drawerBadge}>
-                        <Text style={styles.drawerBadgeText}>{unreadNotifications}</Text>
-                      </View>
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          ))}
+                      <Ionicons
+                        name={locked ? 'lock-closed-outline' : item.icon}
+                        size={20}
+                        color={locked ? colors.textMuted : colors.primary}
+                      />
+                      <Text
+                        style={[styles.menuLabel, locked && { color: colors.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {item.label}
+                      </Text>
+                      {item.showBadge && unreadNotifications > 0 ? (
+                        <View style={styles.drawerBadge}>
+                          <Text style={styles.drawerBadgeText}>{unreadNotifications}</Text>
+                        </View>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            );
+          })}
         </View>
       </DrawerContentScrollView>
 

@@ -67,8 +67,10 @@ export default function AcademicContextModal({ visible, onClose }) {
                   onPress={() => setSelectedBoard(b)}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.optionText}>{b.name || b.boardName}</Text>
-                    {b.code ? <Text style={styles.optionSub}>{b.code}</Text> : null}
+                    <Text style={styles.optionText}>{b.boardName || b.name}</Text>
+                    {(b.boardCode || b.code) ? (
+                      <Text style={styles.optionSub}>{b.boardCode || b.code}</Text>
+                    ) : null}
                   </View>
                   {active && <Ionicons name="checkmark-circle" size={20} color={colors.success} />}
                 </TouchableOpacity>
@@ -85,7 +87,9 @@ export default function AcademicContextModal({ visible, onClose }) {
                   style={[styles.optionRow, active && styles.optionActive]}
                   onPress={() => setSelectedAcademicYear(y)}
                 >
-                  <Text style={[styles.optionText, { flex: 1 }]}>{y.name || y.code || y.label}</Text>
+                  <Text style={[styles.optionText, { flex: 1 }]}>
+                    {y.yearName || y.name || y.code || y.label}
+                  </Text>
                   {active && <Ionicons name="checkmark-circle" size={20} color={colors.success} />}
                 </TouchableOpacity>
               );

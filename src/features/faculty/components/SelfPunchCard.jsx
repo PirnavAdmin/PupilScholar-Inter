@@ -35,6 +35,17 @@ export default function SelfPunchCard({
     ? 'Shift Completed'
     : 'Not Checked In';
 
+  const startStr = attendance?.shiftStartTime && attendance.shiftStartTime !== '--' ? attendance.shiftStartTime : '08:30 AM';
+  const endStr = attendance?.shiftEndTime && attendance.shiftEndTime !== '--' ? attendance.shiftEndTime : '04:30 PM';
+  const shiftRange = `${startStr} – ${endStr}`;
+  const rawShiftName = String(attendance?.shiftName || '').trim();
+  const normalizedName = rawShiftName.replace(/[\s–-]+/g, '').toLowerCase();
+  const normalizedRange = shiftRange.replace(/[\s–-]+/g, '').toLowerCase();
+  const displayShiftLabel =
+    rawShiftName && rawShiftName !== '--' && normalizedName !== normalizedRange
+      ? `${rawShiftName} • ${shiftRange}`
+      : `Campus Shift • ${shiftRange}`;
+
   return (
     <Card style={styles.card} padding={spacing.md}>
       <View style={styles.headerRow}>
@@ -45,9 +56,7 @@ export default function SelfPunchCard({
         <Badge text={badgeText} variant={badgeVariant} />
       </View>
 
-      <Text style={styles.shiftText}>
-        {attendance?.shiftName || 'Campus Shift'} • {attendance?.shiftStartTime || '08:30 AM'} – {attendance?.shiftEndTime || '04:30 PM'}
-      </Text>
+      <Text style={styles.shiftText}>{displayShiftLabel}</Text>
 
       <View style={styles.timeGrid}>
         <View style={styles.timeBox}>
