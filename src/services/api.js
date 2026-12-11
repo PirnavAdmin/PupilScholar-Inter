@@ -241,8 +241,15 @@ export const authApi = {
         user: {
           ...rawUser,
           id: rawUser.id || payload.userId || payload.UserId || cleanIdentifier,
-          identifier: rawUser.employeeId || payload.employeeId || cleanIdentifier,
-          name: rawUser.name || payload.name || payload.Name || cleanIdentifier,
+          studentId:
+            rawUser.studentId ?? rawUser.StudentId ??
+            payload.studentId ?? payload.StudentId ??
+            payload.data?.studentId ?? payload.data?.StudentId ?? null,
+          identifier:
+            rawUser.employeeId || payload.employeeId || payload.EmployeeId || cleanIdentifier,
+          name:
+            rawUser.name || rawUser.fullName || rawUser.FullName ||
+            payload.name || payload.Name || cleanIdentifier,
           email: rawUser.email || payload.email || payload.Email || cleanIdentifier,
           campusId: rawUser.campusId ?? payload.campusId ?? rawUser.CampusId ?? payload.CampusId,
           campusName: rawUser.campusName ?? payload.campusName ?? rawUser.CampusName,
@@ -278,6 +285,14 @@ export const authApi = {
  * Student Endpoints (GET & PUT) - Preserved for Student Portal teammates
  */
 export const studentApi = {
+  getSelfProfile: async () => {
+    const response = await apiClient.get('v1/students/me');
+    return response.data;
+  },
+  updateSelfProfile: async (updatedData) => {
+    const response = await apiClient.put('v1/students/me/profile', updatedData);
+    return response.data;
+  },
   getProfile: async (studentId) => {
     const response = await apiClient.get(`student/${studentId}/profile`);
     return response.data;
@@ -301,6 +316,101 @@ export const studentApi = {
   updateProfile: async (studentId, updatedData) => {
     const response = await apiClient.put(`student/${studentId}/update`, updatedData);
     return response.data;
+  },
+};
+
+const syllabusRead = (row, ...keys) => keys.map((key) => row?.[key]).find((value) => value !== undefined && value !== null && value !== '');
+const syllabusPayload = (value) => {
+  let payload = value;
+  for (let index = 0; index < 5 && payload && !Array.isArray(payload); index += 1) {
+    if (payload.success === false || payload.Success === false) {
+      throw new Error(payload.message || payload.Message || 'Unable to load syllabus data.');
+    }
+    const nested = syllabusRead(payload, 'data', 'Data', 'result', 'Result', 'payload', 'Payload');
+    if (nested === undefined) break;
+    payload = nested;
+  }
+  return payload;
+};
+const syllabusRows = (value) => {
+  const payload = syllabusPayload(value);
+  if (Array.isArray(payload)) return payload;
+  for (const key of ['items', 'Items', 'records', 'Records', 'results', 'Results', '$values']) {
+    if (Array.isArray(payload?.[key])) return payload[key];
+  }
+  return null;
+};
+const syllabusPageCount = (value) => {
+  const payload = syllabusPayload(value);
+  const count = Number(syllabusRead(payload, 'totalPages', 'TotalPages'));
+  return Number.isInteger(count) && count > 0 ? count : 1;
+};
+const syllabusMatchesScope = (row, scope) => Object.entries(scope).every(([key, expected]) => {
+  const actual = syllabusRead(row, key, key[0].toUpperCase() + key.slice(1));
+  return actual != null && Number.isFinite(Number(actual)) && Number(actual) === Number(expected);
+});
+
+// Read-only student syllabus APIs. These use the authenticated mobile API client
+// and the same academic scope that is assigned to the signed-in student.
+export const syllabusApi = {
+  async listPublished(scope) {
+    const records = new Map();
+    let candidateCount = 0;
+    let pageNumber = 1;
+    let totalPages = 1;
+    do {
+      const response = await apiClient.get('v1/syllabus', {
+        params: { ...scope, status: 'Published', pageNumber, pageSize: 100 },
+      });
+      const rows = syllabusRows(response.data);
+      if (!rows) throw new Error('The server returned an invalid syllabus list.');
+      candidateCount += rows.length;
+      rows.filter((row) => syllabusMatchesScope(row, scope)
+        && String(syllabusRead(row, 'status', 'Status') || '').trim().toLowerCase() === 'published')
+        .forEach((row) => {
+          const id = syllabusRead(row, 'syllabusId', 'SyllabusId');
+          if (id != null) records.set(String(id), row);
+        });
+      totalPages = syllabusPageCount(response.data);
+      pageNumber += 1;
+      if (pageNumber > 101) throw new Error('Could not load all published syllabi. Please refresh and try again.');
+    } while (pageNumber <= totalPages);
+    if (candidateCount > 0 && records.size === 0) {
+      throw new Error(`The syllabus API returned ${candidateCount} record(s), but none matched this student's academic placement and Published status. Refresh the student profile or ask the college office to verify the syllabus context and status.`);
+    }
+    return [...records.values()];
+  },
+  async listProgress(scope, sectionId) {
+    const records = new Map();
+    const progressScope = {
+      campusId: scope.campusId,
+      academicLevelId: scope.academicLevelId,
+      groupId: scope.groupId,
+      programId: scope.programId,
+    };
+    let pageNumber = 1;
+    let totalPages = 1;
+    do {
+      const response = await apiClient.get('v1/syllabus/progress', {
+        params: { ...scope, sectionId, pageNumber, pageSize: 100 },
+      });
+      const rows = syllabusRows(response.data);
+      if (!rows) throw new Error('The server returned an invalid syllabus progress list.');
+      rows.filter((row) => syllabusMatchesScope(row, progressScope)
+        && String(syllabusRead(row, 'sectionId', 'SectionId')) === String(sectionId))
+        .forEach((row) => {
+          const id = syllabusRead(row, 'teachingPlanId', 'TeachingPlanId');
+          if (id != null) records.set(String(id), row);
+        });
+      totalPages = syllabusPageCount(response.data);
+      pageNumber += 1;
+      if (pageNumber > 101) throw new Error('Could not load all syllabus progress. Please refresh and try again.');
+    } while (pageNumber <= totalPages);
+    return [...records.values()];
+  },
+  async details(id) {
+    const response = await apiClient.get(`v1/syllabus/${encodeURIComponent(id)}`);
+    return syllabusPayload(response.data);
   },
 };
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -10,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Button from '../../../components/Button';
@@ -35,7 +37,7 @@ const ROLE_DRAWER_MAP = {
  * Unified Login Screen
  * - Authenticates with ID / Email / Mobile + Password
  * - Automatically redirects to the portal assigned by backend credentials
- * - Offers Save / Don't Save credential prompt for local auto-fill + OS cloud autofill
+ * - Offers Save / Not Now credential prompt for local auto-fill + OS cloud autofill
  */
 export default function LoginScreen({ navigation, onLogin }) {
   const { login: contextLogin, completeLogin } = useAuth();
@@ -93,7 +95,7 @@ export default function LoginScreen({ navigation, onLogin }) {
   };
 
   const handleLogin = async () => {
-    if (!validate()) return;
+    if (isLoading || !validate()) return;
 
     const cleanIdentifier = identifier.trim();
     const loginFn = onLogin || contextLogin;
@@ -159,226 +161,282 @@ export default function LoginScreen({ navigation, onLogin }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.keyboardContainer}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <>
+      <StatusBar style="dark" backgroundColor="#F3F8FB" />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardContainer}
       >
-        <View style={styles.headerContainer}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="school" size={42} color={colors.white} />
-          </View>
-          <Text style={styles.title}>PupilScholar-Inter</Text>
-          <Text style={styles.subtitle}>College & Fleet Management System</Text>
-        </View>
-
-        <Card style={styles.formCard} padding={spacing.lg}>
-          <Text style={styles.cardHeading}>Sign In</Text>
-          <Text style={styles.cardSubheading}>
-            Enter your credentials to continue to your assigned portal
-          </Text>
-
-          <Input
-            label="ID / Email / Mobile"
-            placeholder="Enter your ID, email, or mobile"
-            value={identifier}
-            onChangeText={(text) => {
-              setIdentifier(text);
-              if (errors.identifier) {
-                setErrors((prev) => ({ ...prev, identifier: null }));
-              }
-            }}
-            icon="person-outline"
-            error={errors.identifier}
-            autoCapitalize="none"
-            autoComplete="username"
-            textContentType="username"
-            importantForAutofill="yes"
-          />
-
-          <Input
-            label="Password"
-            placeholder="Enter your password"
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              if (errors.password) {
-                setErrors((prev) => ({ ...prev, password: null }));
-              }
-            }}
-            isPassword
-            icon="lock-closed-outline"
-            error={errors.password}
-            autoComplete="current-password"
-            textContentType="password"
-            importantForAutofill="yes"
-          />
-
-          <View style={styles.helperRow}>
-            {hasSavedCredentials ? (
-              <TouchableOpacity onPress={handleClearSaved} style={styles.clearSavedBtn}>
-                <Ionicons name="trash-outline" size={14} color={colors.textSecondary} />
-                <Text style={styles.clearSavedText}>Clear saved</Text>
-              </TouchableOpacity>
-            ) : (
-              <View />
-            )}
-
-            <TouchableOpacity
-              onPress={() =>
-                Alert.alert(
-                  'Password Reset',
-                  'Please contact your college or transport administrator to reset your password.'
-                )
-              }
-            >
-              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Button
-            title="Sign In"
-            onPress={handleLogin}
-            loading={isLoading}
-            variant="primary"
-            size="lg"
-            style={styles.loginButton}
-          />
-        </Card>
-
-        <View style={styles.footerContainer}>
-          <Text style={styles.footerText}>
-            PupilScholar Cloud • Secure Campus Network
-          </Text>
-        </View>
-      </ScrollView>
-
-      <Modal
-        visible={saveModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => handleSaveChoice(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.sheetHandle} />
-
-            <View style={styles.sheetHeader}>
-              <View style={styles.sheetTitleRow}>
-                <View style={styles.modalIconWrap}>
-                  <Ionicons name="key-outline" size={20} color={colors.primary} />
-                </View>
-                <Text style={styles.modalTitle}>Save password?</Text>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        >
+          <View style={styles.content}>
+            <View style={styles.branding}>
+              <View style={styles.brandMark}>
+                <Image
+                  source={require('../../../../assets/icon.png')}
+                  style={styles.brandImage}
+                  accessibilityLabel="PupilScholar Inter"
+                />
               </View>
-              <TouchableOpacity
-                onPress={() => handleSaveChoice(false)}
-                disabled={isFinalizing}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <Text style={styles.brandName}>PupilScholar-Inter</Text>
+              <Text style={styles.brandSubtitle}>College & Fleet Management System</Text>
             </View>
 
-            <View style={styles.credPreviewCard}>
-              <View style={styles.credPreviewRow}>
-                <Ionicons name="person-outline" size={16} color={colors.textSecondary} />
-                <Text
-                  style={styles.credPreviewText}
-                  numberOfLines={1}
-                  ellipsizeMode="middle"
+            <Card style={styles.formCard} padding={spacing.lg}>
+              <Text style={styles.eyebrow}>WELCOME BACK</Text>
+              <Text style={styles.heading}>Sign in to PupilScholar</Text>
+              <Text style={styles.intro}>
+                Enter your credentials to continue to your assigned portal.
+              </Text>
+
+              <Input
+                label="ID / Email / Mobile"
+                placeholder="Enter your ID, email, or mobile"
+                value={identifier}
+                onChangeText={(text) => {
+                  setIdentifier(text);
+                  if (errors.identifier) {
+                    setErrors((prev) => ({ ...prev, identifier: null }));
+                  }
+                }}
+                icon="mail-outline"
+                keyboardType="email-address"
+                error={errors.identifier}
+                autoCapitalize="none"
+                autoComplete="username"
+                textContentType="username"
+                importantForAutofill="yes"
+                returnKeyType="next"
+              />
+
+              <Input
+                label="Password"
+                placeholder="Enter your password"
+                value={password}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  if (errors.password) {
+                    setErrors((prev) => ({ ...prev, password: null }));
+                  }
+                }}
+                isPassword
+                icon="lock-closed-outline"
+                error={errors.password}
+                autoComplete="current-password"
+                textContentType="password"
+                importantForAutofill="yes"
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+              />
+
+              <View style={styles.optionsRow}>
+                {hasSavedCredentials ? (
+                  <TouchableOpacity onPress={handleClearSaved} style={styles.clearSavedBtn}>
+                    <Ionicons name="trash-outline" size={14} color={colors.textSecondary} />
+                    <Text style={styles.clearSavedText}>Clear saved</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View />
+                )}
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() =>
+                    Alert.alert(
+                      'Password Reset',
+                      'Please contact your college or transport administrator to reset your password.'
+                    )
+                  }
+                  hitSlop={8}
                 >
-                  {pendingCredentials?.identifier}
-                </Text>
+                  <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+                </TouchableOpacity>
               </View>
-              <View style={styles.credDivider} />
-              <View style={styles.credPreviewRow}>
-                <Ionicons name="lock-closed-outline" size={16} color={colors.textSecondary} />
-                <Text style={styles.credPasswordDots}>••••••••••</Text>
-              </View>
-            </View>
 
-            <Text style={styles.modalBody}>
-              Auto-fill your credentials on future logins.
+              <Button
+                title="Sign In"
+                onPress={handleLogin}
+                loading={isLoading}
+                variant="primary"
+                size="lg"
+                style={styles.loginButton}
+              />
+            </Card>
+
+            <Text style={styles.footerText}>
+              PupilScholar Cloud • Secure Campus Network
             </Text>
+          </View>
+        </ScrollView>
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={styles.modalBtnSecondary}
-                onPress={() => handleSaveChoice(false)}
-                disabled={isFinalizing}
-              >
-                <Text style={styles.modalBtnSecondaryText}>Not Now</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalBtnPrimary}
-                onPress={() => handleSaveChoice(true)}
-                disabled={isFinalizing}
-              >
-                <Text style={styles.modalBtnPrimaryText}>Save</Text>
-              </TouchableOpacity>
+        <Modal
+          visible={saveModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => handleSaveChoice(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalSheet}>
+              <View style={styles.sheetHandle} />
+
+              <View style={styles.sheetHeader}>
+                <View style={styles.sheetTitleRow}>
+                  <View style={styles.modalIconWrap}>
+                    <Ionicons name="key-outline" size={20} color={colors.primary} />
+                  </View>
+                  <Text style={styles.modalTitle}>Save password?</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => handleSaveChoice(false)}
+                  disabled={isFinalizing}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.credPreviewCard}>
+                <View style={styles.credPreviewRow}>
+                  <Ionicons name="person-outline" size={16} color={colors.textSecondary} />
+                  <Text
+                    style={styles.credPreviewText}
+                    numberOfLines={1}
+                    ellipsizeMode="middle"
+                  >
+                    {pendingCredentials?.identifier}
+                  </Text>
+                </View>
+                <View style={styles.credDivider} />
+                <View style={styles.credPreviewRow}>
+                  <Ionicons name="lock-closed-outline" size={16} color={colors.textSecondary} />
+                  <Text style={styles.credPasswordDots}>••••••••••</Text>
+                </View>
+              </View>
+
+              <Text style={styles.modalBody}>
+                Auto-fill your credentials on future logins.
+              </Text>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={styles.modalBtnSecondary}
+                  onPress={() => handleSaveChoice(false)}
+                  disabled={isFinalizing}
+                >
+                  <Text style={styles.modalBtnSecondaryText}>Not Now</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalBtnPrimary}
+                  onPress={() => handleSaveChoice(true)}
+                  disabled={isFinalizing}
+                >
+                  <Text style={styles.modalBtnPrimaryText}>Save</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </View>
-      </Modal>
-    </KeyboardAvoidingView>
+        </Modal>
+      </KeyboardAvoidingView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F3F8FB',
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xl,
   },
-  headerContainer: {
+  content: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  branding: {
     alignItems: 'center',
     marginBottom: spacing.lg,
   },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primary,
+  brandMark: {
+    width: 94,
+    height: 94,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    borderRadius: borderRadius.xl,
+    borderWidth: 1,
+    borderColor: '#D9EAF0',
+    backgroundColor: colors.white,
+    marginBottom: spacing.md,
+    shadowColor: '#0F3D59',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  title: {
-    ...typography.header,
+  brandImage: {
+    width: 66,
+    height: 66,
+    borderRadius: 15,
+  },
+  brandName: {
     color: colors.primary,
-    marginBottom: 4,
+    fontSize: 27,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    textAlign: 'center',
   },
-  subtitle: {
+  brandSubtitle: {
     ...typography.subtitle,
+    marginTop: 5,
     textAlign: 'center',
   },
   formCard: {
     backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
+    borderRadius: 25,
+    borderWidth: 1,
+    borderColor: '#E4EDF2',
+    padding: spacing.lg,
+    shadowColor: '#17324D',
+    shadowOffset: { width: 0, height: 9 },
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    elevation: 5,
   },
-  cardHeading: {
-    ...typography.title,
+  eyebrow: {
+    color: colors.secondary,
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 1.7,
+    marginBottom: spacing.xs,
+  },
+  heading: {
     color: colors.text,
-    marginBottom: 4,
+    fontSize: 24,
+    lineHeight: 31,
+    fontWeight: '800',
+    marginBottom: 5,
   },
-  cardSubheading: {
-    ...typography.caption,
+  intro: {
     color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
     marginBottom: spacing.md,
   },
-  helperRow: {
+  optionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     marginTop: spacing.xs,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
   clearSavedBtn: {
     flexDirection: 'row',
@@ -392,20 +450,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   forgotPasswordText: {
-    ...typography.caption,
     color: colors.secondary,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
   },
   loginButton: {
-    marginTop: spacing.sm,
-  },
-  footerContainer: {
-    alignItems: 'center',
-    marginTop: spacing.xl,
+    minHeight: 58,
+    marginTop: spacing.xs,
+    borderRadius: borderRadius.md,
   },
   footerText: {
-    ...typography.caption,
     color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: spacing.xl,
   },
   modalOverlay: {
     flex: 1,

@@ -10,15 +10,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
+import { useAuth } from '../../../context/AuthContext';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 export default function HomeScreen({ navigation, route }) {
-  const user = route?.params?.user || {
-    name: 'Ponnapula Naveen',
-    identifier: '24021001',
-    role: 'STUDENT',
-    stream: 'Inter 2nd Year (MPC)',
-  };
+  const { user: authUser, studentProfile } = useAuth();
+  const studentName = studentProfile?.studentName || (authUser?.role === 'STUDENT' ? 'Student' : '');
+  const academicDetails = [studentProfile?.academicLevelName, studentProfile?.groupName, studentProfile?.programName]
+    .filter(Boolean).join(' / ');
+  const studentNumber = studentProfile?.rollNo || studentProfile?.admissionNo || '--';
+  const user = { ...authUser, ...studentProfile, name: studentName, identifier: studentNumber, stream: academicDetails || 'Student portal' };
 
   const quickServices = [
     {
