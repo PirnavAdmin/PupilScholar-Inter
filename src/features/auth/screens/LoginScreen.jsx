@@ -8,360 +8,319 @@ import {
   Platform,
   TouchableOpacity,
   Alert,
+  Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Button from '../../../components/Button';
 import Input from '../../../components/Input';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
-const ROLES = [
-  {
-    key: 'STUDENT',
-    label: 'Student',
-    icon: 'school-outline',
-    idLabel: 'Roll Number / Email',
-    placeholder: 'e.g. 24021001',
-  },
-  {
-    key: 'FACULTY',
-    label: 'Teaching Staff',
-    icon: 'people-outline',
-    idLabel: 'Faculty ID / Email',
-    placeholder: 'e.g. FAC-102',
-  },
-  {
-    key: 'NON_TEACHING',
-    label: 'Non-Teaching',
-    icon: 'briefcase-outline',
-    idLabel: 'Staff ID / Email',
-    placeholder: 'e.g. NTS-001',
-  },
-  {
-    key: 'TRANSPORT_MANAGER',
-    label: 'Transport Mgr',
-    icon: 'git-network-outline',
-    idLabel: 'Manager ID / Email',
-    placeholder: 'e.g. TM-201',
-  },
-  {
-    key: 'DRIVER',
-    label: 'Bus Driver',
-    icon: 'bus-outline',
-    idLabel: 'Driver ID / Mobile',
-    placeholder: 'e.g. DRV-101',
-  },
-  {
-    key: 'PARENT',
-    label: 'Parent',
-    icon: 'people-circle-outline',
-    idLabel: 'Parent Email / Mobile',
-    placeholder: 'e.g. parent@college.edu',
-  },
-  {
-    key: 'PRINCIPAL',
-    label: 'Principal',
-    icon: 'ribbon-outline',
-    idLabel: 'Principal ID / Email',
-    placeholder: 'e.g. principal@pirnav.edu',
-  },
-  {
-    key: 'EXAM_CELL',
-    label: 'Exam Cell',
-    icon: 'document-text-outline',
-    idLabel: 'Exam Incharge ID / Email',
-    placeholder: 'e.g. examcell@pirnav.edu',
-  },
-];
+const REMEMBERED_IDENTIFIER_KEY = '@pupilscholar_remembered_identifier';
 
-/**
- * Login Screen
- * Features:
- * - Role selection grid (Student, Teaching Staff, Transport Manager, Driver)
- * - TextInput for ID/Email/Mobile and Password with validation
- * - Authentication state handling via AuthContext
- */
 export default function LoginScreen({ navigation, onLogin }) {
-  const [role, setRole] = useState('TRANSPORT_MANAGER');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
-  const selectedRoleConfig = ROLES.find((r) => r.key === role) || ROLES[0];
-
   useEffect(() => {
-    setErrors({});
-  }, [role]);
+    let mounted = true;
+    AsyncStorage.getItem(REMEMBERED_IDENTIFIER_KEY)
+      .then((savedIdentifier) => {
+        if (mounted && savedIdentifier) {
+          setIdentifier(savedIdentifier);
+          setRemember(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const validate = () => {
-    const newErrors = {};
-    if (!identifier.trim()) {
-      newErrors.identifier = `${selectedRoleConfig.label} ID or email is required`;
-    }
-    if (!password) {
-      newErrors.password = 'Password is required';
-    } else if (password.length < 4) {
-      newErrors.password = 'Password must be at least 4 characters';
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const nextErrors = {};
+    if (!identifier.trim()) nextErrors.identifier = 'Email or mobile number is required';
+    if (!password) nextErrors.password = 'Password is required';
+    else if (password.length < 4) nextErrors.password = 'Password must be at least 4 characters';
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
   const handleLogin = async () => {
-    if (!validate()) return;
-
+    if (isLoading || !validate()) return;
     setIsLoading(true);
     try {
       if (onLogin) {
-        await onLogin({ role, identifier, password });
+        // The backend identifies the portal from the credentials and returns
+        // the role used by the existing role-based navigation.
+        await onLogin({ role: 'STUDENT', identifier: identifier.trim(), password });
       } else {
-        const targetDrawer =
-          role === 'DRIVER'
-            ? 'DriverDrawer'
-            : role === 'TRANSPORT_MANAGER'
-            ? 'TransportManagerDrawer'
-            : role === 'FACULTY'
-            ? 'FacultyPortal'
-            : role === 'NON_TEACHING'
-            ? 'NonTeachingPortal'
-            : role === 'PARENT'
-            ? 'ParentPortal'
-            : role === 'PRINCIPAL'
-            ? 'PrincipalPortal'
-            : role === 'EXAM_CELL'
-            ? 'ExamCellPortal'
-            : 'MainDrawer';
-        navigation.replace(targetDrawer, {
-          user: { role, identifier, name: selectedRoleConfig.label },
+        navigation?.replace('MainDrawer', {
+          user: { role: 'STUDENT', identifier: identifier.trim(), name: 'Student' },
         });
       }
+      try {
+        if (remember) {
+          await AsyncStorage.setItem(REMEMBERED_IDENTIFIER_KEY, identifier.trim());
+        } else {
+          await AsyncStorage.removeItem(REMEMBERED_IDENTIFIER_KEY);
+        }
+      } catch {
+        // Remembering the identifier is optional and must not block sign in.
+      }
     } catch (error) {
-      Alert.alert(
-        'Login Failed',
-        error.message || 'Invalid credentials. Please try again.'
-      );
+      Alert.alert('Login Failed', error.message || 'Invalid credentials. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
+    <>
+      <StatusBar style="dark" backgroundColor="#F3F8FB" />
+      <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.keyboardContainer}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
-        {/* Top Branding Section */}
-        <View style={styles.headerContainer}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="school" size={44} color={colors.white} />
-          </View>
-          <Text style={styles.title}>PupilScholar-Inter</Text>
-          <Text style={styles.subtitle}>
-            College & Fleet Management System
-          </Text>
-        </View>
-
-        {/* Main Card with Form */}
-        <Card style={styles.formCard} padding={spacing.lg}>
-          <Text style={styles.roleHeading}>Select Portal</Text>
-
-          {/* 2x2 Role Selector Grid */}
-          <View style={styles.roleGrid}>
-            {ROLES.map((item) => {
-              const isSelected = role === item.key;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  onPress={() => setRole(item.key)}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.roleCard,
-                    isSelected && styles.roleCardActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={item.icon}
-                    size={20}
-                    color={isSelected ? colors.white : colors.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.roleCardText,
-                      isSelected && styles.roleCardTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+        <View style={styles.content}>
+          <View style={styles.branding}>
+            <View style={styles.brandMark}>
+              <Image
+                source={require('../../../../assets/icon.png')}
+                style={styles.brandImage}
+                accessibilityLabel="PupilScholar Inter"
+              />
+            </View>
+            <Text style={styles.brandName}>PupilScholar-Inter</Text>
+            <Text style={styles.brandSubtitle}>College & Fleet Management System</Text>
           </View>
 
-          {/* Input Fields */}
-          <Input
-            label={selectedRoleConfig.idLabel}
-            placeholder={selectedRoleConfig.placeholder}
-            value={identifier}
-            onChangeText={(text) => {
-              setIdentifier(text);
-              if (errors.identifier) {
-                setErrors((prev) => ({ ...prev, identifier: null }));
-              }
-            }}
-            icon="person-outline"
-            error={errors.identifier}
-            autoCapitalize="none"
-          />
+          <Card style={styles.formCard} padding={spacing.lg}>
+            <Text style={styles.eyebrow}>WELCOME BACK</Text>
+            <Text style={styles.heading}>Sign in to PupilScholar</Text>
+            <Text style={styles.intro}>Use your registered email address.</Text>
 
-          <Input
-            label="Password"
-            placeholder="Enter your password"
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              if (errors.password) {
-                setErrors((prev) => ({ ...prev, password: null }));
-              }
-            }}
-            isPassword
-            icon="lock-closed-outline"
-            error={errors.password}
-          />
+            <Input
+              label="Email Address"
+              placeholder="Enter your Email Address"
+              value={identifier}
+              onChangeText={(value) => {
+                setIdentifier(value);
+                if (errors.identifier) setErrors((current) => ({ ...current, identifier: null }));
+              }}
+              icon="mail"
+              keyboardType="email-address"
+              error={errors.identifier}
+              autoCapitalize="none"
+              autoComplete="username"
+              returnKeyType="next"
+            />
 
-          <TouchableOpacity
-            style={styles.forgotPassword}
-            onPress={() =>
-              Alert.alert(
-                'Password Reset',
-                'Please contact your college or transport administrator to reset your password.'
-              )
-            }
-          >
-            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-          </TouchableOpacity>
+            <Input
+              label="Password"
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={(value) => {
+                setPassword(value);
+                if (errors.password) setErrors((current) => ({ ...current, password: null }));
+              }}
+              isPassword
+              icon="lock-closed"
+              error={errors.password}
+              autoComplete="current-password"
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+            />
 
-          {/* Submit Button */}
-          <Button
-            title={`Sign In as ${selectedRoleConfig.label}`}
-            onPress={handleLogin}
-            loading={isLoading}
-            variant="primary"
-            size="lg"
-            style={styles.loginButton}
-          />
-        </Card>
+            <View style={styles.optionsRow}>
+              <TouchableOpacity
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: remember }}
+                activeOpacity={0.75}
+                onPress={() => setRemember((value) => !value)}
+                style={styles.rememberButton}
+              >
+                <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
+                  {remember && <Ionicons name="checkmark" size={15} color={colors.white} />}
+                </View>
+                <Text style={styles.rememberText}>Remember me</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() =>
+                  Alert.alert(
+                    'Password Reset',
+                    'Please contact your college or transport administrator to reset your password.'
+                  )
+                }
+                hitSlop={8}
+              >
+                <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+              </TouchableOpacity>
+            </View>
 
-        {/* Footer Note */}
-        <View style={styles.footerContainer}>
-          <Text style={styles.footerText}>
-            PupilScholar Cloud • Secure Campus Network
-          </Text>
+            <Button
+              title="Sign In"
+              onPress={handleLogin}
+              loading={isLoading}
+              variant="primary"
+              size="lg"
+              style={styles.loginButton}
+            />
+          </Card>
+
+          <Text style={styles.footerText}>PupilScholar Cloud  ·  Secure Campus Network</Text>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F3F8FB',
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xl,
   },
-  headerContainer: {
+  content: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  branding: {
     alignItems: 'center',
     marginBottom: spacing.lg,
   },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primary,
+  brandMark: {
+    width: 94,
+    height: 94,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    borderRadius: borderRadius.xl,
+    borderWidth: 1,
+    borderColor: '#D9EAF0',
+    backgroundColor: colors.white,
+    marginBottom: spacing.md,
+    shadowColor: '#0F3D59',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  title: {
-    ...typography.header,
+  brandImage: {
+    width: 66,
+    height: 66,
+    borderRadius: 15,
+  },
+  brandName: {
     color: colors.primary,
-    marginBottom: 4,
+    fontSize: 27,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    textAlign: 'center',
   },
-  subtitle: {
+  brandSubtitle: {
     ...typography.subtitle,
+    marginTop: 5,
     textAlign: 'center',
   },
   formCard: {
     backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
+    borderRadius: 25,
+    borderWidth: 1,
+    borderColor: '#E4EDF2',
+    padding: spacing.lg,
+    shadowColor: '#17324D',
+    shadowOffset: { width: 0, height: 9 },
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    elevation: 5,
   },
-  roleHeading: {
-    ...typography.caption,
-    fontWeight: '700',
+  eyebrow: {
+    color: colors.secondary,
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 1.7,
+    marginBottom: spacing.xs,
+  },
+  heading: {
+    color: colors.text,
+    fontSize: 24,
+    lineHeight: 31,
+    fontWeight: '800',
+    marginBottom: 5,
+  },
+  intro: {
     color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: spacing.xs + 2,
-  },
-  roleGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    fontSize: 14,
+    lineHeight: 20,
     marginBottom: spacing.md,
-    gap: spacing.xs + 2,
   },
-  roleCard: {
-    width: '48.5%',
+  optionsRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  rememberButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 40,
+  },
+  checkbox: {
+    width: 21,
+    height: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.sm,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
+    borderRadius: 5,
     borderWidth: 1.5,
     borderColor: colors.border,
+    backgroundColor: colors.white,
   },
-  roleCardActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  checkboxChecked: {
+    borderColor: colors.secondary,
+    backgroundColor: colors.secondary,
   },
-  roleCardText: {
-    fontSize: 13,
-    fontWeight: '600',
+  rememberText: {
     color: colors.text,
-  },
-  roleCardTextActive: {
-    color: colors.white,
-  },
-  forgotPassword: {
-    alignSelf: 'flex-end',
-    marginVertical: spacing.sm,
+    fontSize: 14,
+    fontWeight: '600',
   },
   forgotPasswordText: {
-    ...typography.caption,
     color: colors.secondary,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
   },
   loginButton: {
-    marginTop: spacing.sm,
-  },
-  footerContainer: {
-    alignItems: 'center',
-    marginTop: spacing.xl,
+    minHeight: 58,
+    marginTop: spacing.xs,
+    borderRadius: borderRadius.md,
   },
   footerText: {
-    ...typography.caption,
     color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: spacing.xl,
   },
 });
