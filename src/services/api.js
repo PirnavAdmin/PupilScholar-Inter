@@ -146,6 +146,7 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
 
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
+  if (value.includes('WARDEN')) return 'WARDEN';
   if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
   if (value.includes('PRINCIPAL')) return 'PRINCIPAL';
   if (

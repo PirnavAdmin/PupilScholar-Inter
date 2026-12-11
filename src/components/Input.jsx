@@ -11,17 +11,6 @@ import { colors, borderRadius, typography, spacing } from '../utils/theme';
 
 /**
  * Reusable Input Component
- * Props:
- * - label: string
- * - value: string
- * - onChangeText: (text: string) => void
- * - placeholder: string
- * - isPassword: boolean (enables show/hide toggle)
- * - keyboardType: 'default' | 'email-address' | 'numeric' | 'phone-pad'
- * - error: string
- * - icon: string (Ionicons name, e.g., 'mail-outline', 'person-outline')
- * - autoCapitalize: 'none' | 'sentences' | 'words'
- * - style: ViewStyle
  */
 export default function Input({
   label,
@@ -53,7 +42,7 @@ export default function Input({
         {icon ? (
           <Ionicons
             name={icon}
-            size={20}
+            size={19}
             color={isFocused ? colors.primary : colors.textMuted}
             style={styles.leadingIcon}
           />
@@ -95,24 +84,24 @@ export default function Input({
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: spacing.xs + 2,
+    marginVertical: 6,
     width: '100%',
   },
   label: {
-    ...typography.subtitle,
-    marginBottom: spacing.xs,
+    fontSize: 13,
+    marginBottom: 6,
     color: colors.text,
     fontWeight: '600',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
+    backgroundColor: colors.card,
+    borderWidth: 1.25,
     borderColor: colors.border,
     borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    height: 52,
+    paddingHorizontal: spacing.md - 2,
+    height: 48,
   },
   inputFocused: {
     borderColor: colors.primary,

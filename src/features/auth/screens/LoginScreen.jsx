@@ -24,6 +24,7 @@ import { colors, spacing, typography, borderRadius } from '../../../utils/theme'
 const ROLE_DRAWER_MAP = {
   DRIVER: 'DriverDrawer',
   TRANSPORT_MANAGER: 'TransportManagerDrawer',
+  WARDEN: 'WardenPortal',
   FACULTY: 'FacultyPortal',
   NON_TEACHING: 'NonTeachingPortal',
   PARENT: 'ParentPortal',

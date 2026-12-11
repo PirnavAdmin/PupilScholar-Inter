@@ -31,7 +31,7 @@ export default function Card({
   if (onPress) {
     return (
       <TouchableOpacity
-        activeOpacity={0.75}
+        activeOpacity={0.78}
         onPress={onPress}
         style={cardStyles}
         {...rest}
@@ -51,11 +51,13 @@ export default function Card({
 const styles = StyleSheet.create({
   base: {
     backgroundColor: colors.card,
-    borderRadius: borderRadius.md,
-    marginVertical: spacing.xs,
+    borderRadius: borderRadius.lg,
+    marginVertical: 5,
   },
   elevated: {
-    ...shadows.medium,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.small,
   },
   outlined: {
     borderWidth: 1,
@@ -63,5 +65,7 @@ const styles = StyleSheet.create({
   },
   flat: {
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
 });

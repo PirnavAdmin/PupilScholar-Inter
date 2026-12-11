@@ -324,4 +324,46 @@ export const facultyApi = {
       return liveRequest(() => apiClient.post('v1/notifications/read-all'));
     }
   },
+
+  // Syllabus Management
+  getSyllabusOverview: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/syllabus/overview', { params })),
+
+  getSyllabusList: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/syllabus', { params })),
+
+  getSyllabusDetails: (id) =>
+    liveRequest(() => apiClient.get(`v1/syllabus/${encodeURIComponent(id)}`)),
+
+  getSyllabusLookups: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/syllabus/lookups', { params })),
+
+  getSyllabusTeachingPlans: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/syllabus/teaching-plans', { params })),
+
+  getSyllabusTeachingPlan: (id) =>
+    liveRequest(() => apiClient.get(`v1/syllabus/teaching-plans/${encodeURIComponent(id)}`)),
+
+  getSyllabusProgress: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/syllabus/progress', { params })),
+
+  updateSyllabusProgress: (planId, payload) =>
+    liveRequest(() => apiClient.put(`v1/syllabus/progress/${encodeURIComponent(planId)}`, payload)),
+
+  getSyllabusPdfUrl: (id) =>
+    id ? resolveBackendUrl(`/api/v1/syllabus/${encodeURIComponent(id)}/pdf`) : '',
+
+  // Question Papers (Previous Year Papers)
+  getPreviousYearPapers: (params = {}) =>
+    liveRequest(() => apiClient.get('v1/examinations/previous-year-papers', { params })),
+
+  getPreviousYearPaperFileUrl: (fileId) =>
+    fileId
+      ? resolveBackendUrl(`/api/v1/examinations/previous-year-papers/${encodeURIComponent(fileId)}/file`)
+      : '',
+
+  getPreviousYearPaperDownloadUrl: (fileId) =>
+    fileId
+      ? resolveBackendUrl(`/api/v1/examinations/previous-year-papers/${encodeURIComponent(fileId)}/download`)
+      : '',
 };

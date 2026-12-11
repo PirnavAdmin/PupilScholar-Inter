@@ -1233,7 +1233,9 @@ const styles = StyleSheet.create({
   },
   bannerCard: {
     backgroundColor: colors.primary,
+    borderColor: colors.primaryDark,
     marginBottom: spacing.md,
+    borderRadius: borderRadius.lg,
   },
   bannerTop: {
     flexDirection: 'row',
@@ -1319,21 +1321,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
+    marginTop: spacing.md,
+    marginBottom: spacing.xs + 2,
   },
   sectionTitle: {
-    ...typography.subtitle,
-    fontSize: 15,
+    ...typography.title,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.text,
-    marginTop: spacing.xs,
-    marginBottom: spacing.xs,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs + 2,
   },
   linkText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.secondary,
+    fontWeight: '700',
+    color: colors.primary,
   },
   kpiGrid: {
     flexDirection: 'row',
@@ -1348,16 +1350,16 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   actionCard: {
-    width: '48.2%',
-    marginVertical: spacing.xs,
+    width: '48.6%',
+    marginVertical: 5,
   },
   actionIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.sm,
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs + 2,
+    marginBottom: spacing.sm,
   },
   actionTitle: {
     fontSize: 14,
@@ -1366,7 +1368,7 @@ const styles = StyleSheet.create({
   },
   actionSub: {
     ...typography.caption,
-    marginTop: 2,
+    marginTop: 3,
   },
   analyticsCard: {
     marginVertical: spacing.xs + 2,

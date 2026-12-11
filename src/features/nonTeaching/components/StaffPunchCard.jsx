@@ -145,8 +145,10 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: borderRadius.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     marginVertical: spacing.md,
     alignItems: 'center',
   },

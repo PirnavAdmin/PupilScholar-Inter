@@ -23,6 +23,7 @@ const MENU_GROUPS = [
     { label: 'Exams & Marks', icon: 'ribbon-outline', route: 'Exams' },
   ] },
   { title: 'SERVICES', items: [
+    { label: 'Campus Canteen', icon: 'restaurant-outline', route: 'StudentCanteen' },
     { label: 'Fee Details', icon: 'card-outline', route: 'Fees' },
     { label: 'Notices & Circulars', icon: 'notifications-outline', route: 'Notices' },
     { label: 'My Profile', icon: 'person-circle-outline', route: 'Profile' },

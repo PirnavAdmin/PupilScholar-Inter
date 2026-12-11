@@ -28,6 +28,8 @@ function resolveNotificationTarget(item) {
   const title = String(item?.title || '').toLowerCase();
 
   if (url.includes('timetable')) return 'TimetableTab';
+  if (url.includes('syllabus')) return 'FacultySyllabus';
+  if (url.includes('question-paper') || url.includes('previous-year')) return 'FacultyQuestionPapers';
   if (url.includes('classes')) return 'FacultyClasses';
   if (url.includes('student-attendance')) return 'AttendanceTab';
   if (url.includes('my-attendance') || type.includes('attendance')) return 'FacultyMyAttendance';
@@ -42,6 +44,7 @@ function resolveNotificationTarget(item) {
     return 'FacultyPayslips';
   }
   if (url.includes('reimbursement') || type.includes('claim')) return 'FacultyReimbursements';
+  if (url.includes('canteen') || type.includes('canteen') || title.includes('canteen')) return 'FacultyCanteen';
   if (url.includes('holiday') || type.includes('holiday')) return 'FacultyHolidays';
   if (url.includes('profile')) return 'ProfileTab';
   if (url.includes('settings')) return 'FacultySettings';

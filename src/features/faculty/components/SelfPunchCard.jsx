@@ -110,17 +110,21 @@ export default function SelfPunchCard({
 const styles = StyleSheet.create({
   card: {
     marginBottom: spacing.md,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.primary,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.xs,
+    gap: spacing.xs,
   },
   titleBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    flex: 1,
   },
   title: {
     ...typography.title,
@@ -129,7 +133,7 @@ const styles = StyleSheet.create({
   shiftText: {
     ...typography.caption,
     color: colors.textSecondary,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md - 2,
   },
   timeGrid: {
     flexDirection: 'row',
@@ -139,18 +143,22 @@ const styles = StyleSheet.create({
   timeBox: {
     flex: 1,
     backgroundColor: colors.surface,
-    padding: spacing.sm,
-    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
   timeLabel: {
     ...typography.caption,
+    fontSize: 11,
   },
   timeValue: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     color: colors.text,
-    marginTop: 2,
+    marginTop: 3,
   },
   adminNote: {
     flexDirection: 'row',

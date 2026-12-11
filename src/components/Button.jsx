@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, borderRadius, typography, spacing, shadows } from '../utils/theme';
 
 /**
@@ -17,7 +18,7 @@ import { colors, borderRadius, typography, spacing, shadows } from '../utils/the
  * - size: 'sm' | 'md' | 'lg'
  * - loading: boolean
  * - disabled: boolean
- * - icon: ReactNode
+ * - icon: ReactNode | string (Ionicons name)
  * - style: ViewStyle
  * - textStyle: TextStyle
  */
@@ -68,9 +69,23 @@ export default function Button({
     }
   };
 
+  const renderIcon = () => {
+    if (!icon) return null;
+    if (typeof icon === 'string') {
+      return (
+        <Ionicons
+          name={icon}
+          size={size === 'sm' ? 16 : 18}
+          color={getTextColor()}
+        />
+      );
+    }
+    return icon;
+  };
+
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.82}
       onPress={onPress}
       disabled={disabled || loading}
       style={[
@@ -89,7 +104,7 @@ export default function Button({
         />
       ) : (
         <View style={styles.content}>
-          {icon ? <View style={styles.iconContainer}>{icon}</View> : null}
+          {icon ? <View style={styles.iconContainer}>{renderIcon()}</View> : null}
           <Text
             style={[
               typography.button,
@@ -98,6 +113,7 @@ export default function Button({
               size === 'lg' && styles.textLg,
               textStyle,
             ]}
+            numberOfLines={1}
           >
             {title}
           </Text>
@@ -120,7 +136,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconContainer: {
-    marginRight: spacing.sm,
+    marginRight: spacing.xs + 2,
   },
   primary: {
     backgroundColor: colors.primary,
@@ -129,36 +145,40 @@ const styles = StyleSheet.create({
     backgroundColor: colors.secondary,
   },
   success: {
-    backgroundColor: colors.success, // #28a745
+    backgroundColor: colors.success,
   },
   outline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
+    backgroundColor: colors.card,
+    borderWidth: 1.25,
     borderColor: colors.primary,
     elevation: 0,
+    shadowOpacity: 0,
   },
   danger: {
     backgroundColor: colors.danger,
   },
   disabled: {
-    opacity: 0.6,
+    opacity: 0.58,
   },
   sizeSm: {
-    paddingVertical: spacing.xs + 2,
-    paddingHorizontal: spacing.md,
+    minHeight: 36,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
   },
   sizeMd: {
-    paddingVertical: spacing.md - 2,
+    minHeight: 46,
+    paddingVertical: 11,
     paddingHorizontal: spacing.lg,
   },
   sizeLg: {
-    paddingVertical: spacing.md + 4,
+    minHeight: 52,
+    paddingVertical: 14,
     paddingHorizontal: spacing.xl,
   },
   textSm: {
     fontSize: 13,
   },
   textLg: {
-    fontSize: 18,
+    fontSize: 16,
   },
 });

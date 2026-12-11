@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
-import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
+import { colors, spacing, borderRadius } from '../../../utils/theme';
 
 export default function KpiStatCard({
   title,
@@ -15,29 +15,32 @@ export default function KpiStatCard({
   onPress,
 }) {
   return (
-    <Card style={[styles.card, fullWidth && styles.cardFull]} padding={spacing.md} onPress={onPress}>
+    <Card
+      style={[styles.card, fullWidth && styles.cardFull]}
+      padding={spacing.md - 2}
+      onPress={onPress}
+    >
       <View style={styles.topRow}>
-        <View style={[styles.iconWrap, { backgroundColor: color + '1A' }]}>
-          <Ionicons name={icon} size={20} color={color} />
+        <View style={[styles.iconWrap, { backgroundColor: `${color}15` }]}>
+          <Ionicons name={icon} size={18} color={color} />
         </View>
-        <View style={styles.rightWrap}>
-          {badge ? (
-            <View style={[styles.badgePill, { backgroundColor: color + '14' }]}>
-              <Text style={[styles.badgeText, { color }]} numberOfLines={1}>
-                {badge}
-              </Text>
-            </View>
-          ) : null}
-          <Text style={[styles.value, { color }]} numberOfLines={1}>
-            {value}
-          </Text>
-        </View>
+        {badge ? (
+          <View style={[styles.badgePill, { backgroundColor: `${color}12`, borderColor: `${color}30` }]}>
+            <Text style={[styles.badgeText, { color }]} numberOfLines={1}>
+              {badge}
+            </Text>
+          </View>
+        ) : null}
       </View>
+
+      <Text style={[styles.value, { color }]} numberOfLines={1}>
+        {value}
+      </Text>
       <Text style={styles.title} numberOfLines={1}>
         {title}
       </Text>
       {subtitle ? (
-        <Text style={styles.subtitle} numberOfLines={1}>
+        <Text style={styles.subtitle} numberOfLines={2}>
           {subtitle}
         </Text>
       ) : null}
@@ -47,8 +50,8 @@ export default function KpiStatCard({
 
 const styles = StyleSheet.create({
   card: {
-    width: '48.2%',
-    marginVertical: spacing.xs,
+    width: '48.6%',
+    marginVertical: 5,
   },
   cardFull: {
     width: '100%',
@@ -57,43 +60,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.sm,
+    marginBottom: 10,
+    gap: 6,
   },
   iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.sm,
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rightWrap: {
-    alignItems: 'flex-end',
-    flexShrink: 1,
-    marginLeft: spacing.xs,
-  },
   badgePill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: borderRadius.full,
-    marginBottom: 2,
+    borderWidth: 1,
+    flexShrink: 1,
   },
   badgeText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   value: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    marginBottom: 2,
   },
   title: {
-    ...typography.subtitle,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: colors.text,
   },
   subtitle: {
-    ...typography.caption,
+    fontSize: 11.5,
+    color: colors.textSecondary,
     marginTop: 2,
+    lineHeight: 15,
   },
 });

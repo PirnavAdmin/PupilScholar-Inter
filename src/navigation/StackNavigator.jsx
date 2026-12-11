@@ -34,6 +34,8 @@ import TransportSettingsScreen from '../features/transport-manager/screens/Trans
 // Teaching Staff (Faculty) context and pushable screens
 import { FacultyProvider } from '../features/faculty/context/FacultyContext';
 import FacultyClassesScreen from '../features/faculty/screens/FacultyClassesScreen';
+import FacultySyllabusScreen from '../features/faculty/screens/FacultySyllabusScreen';
+import FacultyQuestionPapersScreen from '../features/faculty/screens/FacultyQuestionPapersScreen';
 import FacultyExamDutiesScreen from '../features/faculty/screens/FacultyExamDutiesScreen';
 import FacultyMyAttendanceScreen from '../features/faculty/screens/FacultyMyAttendanceScreen';
 import FacultyLeaveScreen from '../features/faculty/screens/FacultyLeaveScreen';
@@ -82,6 +84,18 @@ import PrincipalExamsResultsScreen from '../features/principal/screens/Principal
 import PrincipalFeesReportsScreen from '../features/principal/screens/PrincipalFeesReportsScreen';
 import PrincipalProfileSettingsScreen from '../features/principal/screens/PrincipalProfileSettingsScreen';
 import { PRINCIPAL_TEAL } from '../features/principal/services/principalApi';
+import CampusCanteenScreen from '../features/canteen/screens/CampusCanteenScreen';
+
+// Warden / Hostel Portal
+import WardenNavigator from './WardenNavigator';
+import { WardenProvider } from '../features/warden/context/WardenContext';
+import WardenAllocationsScreen from '../features/warden/screens/WardenAllocationsScreen';
+import WardenTransfersScreen from '../features/warden/screens/WardenTransfersScreen';
+import WardenReportsScreen from '../features/warden/screens/WardenReportsScreen';
+import WardenMyAttendanceScreen from '../features/warden/screens/WardenMyAttendanceScreen';
+import WardenMyLeavesScreen from '../features/warden/screens/WardenMyLeavesScreen';
+import WardenHolidaysScreen from '../features/warden/screens/WardenHolidaysScreen';
+import WardenReimbursementsScreen from '../features/warden/screens/WardenReimbursementsScreen';
 
 import { colors } from '../utils/theme';
 
@@ -91,6 +105,7 @@ const NonTeachingStack = createNativeStackNavigator();
 const ParentStack = createNativeStackNavigator();
 const ExamCellStack = createNativeStackNavigator();
 const PrincipalStack = createNativeStackNavigator();
+const WardenStack = createNativeStackNavigator();
 
 function FacultyPortalStack({ onLogout }) {
   return (
@@ -113,6 +128,16 @@ function FacultyPortalStack({ onLogout }) {
           name="FacultyClasses"
           component={FacultyClassesScreen}
           options={{ title: 'My Classes' }}
+        />
+        <FacultyStack.Screen
+          name="FacultySyllabus"
+          component={FacultySyllabusScreen}
+          options={{ title: 'Syllabus Management' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyQuestionPapers"
+          component={FacultyQuestionPapersScreen}
+          options={{ title: 'Question Papers' }}
         />
         <FacultyStack.Screen
           name="FacultyExamDuties"
@@ -143,6 +168,11 @@ function FacultyPortalStack({ onLogout }) {
           name="FacultyHolidays"
           component={FacultyHolidaysScreen}
           options={{ title: 'Holiday Calendar' }}
+        />
+        <FacultyStack.Screen
+          name="FacultyCanteen"
+          component={CampusCanteenScreen}
+          options={{ title: 'Campus Canteen' }}
         />
         <FacultyStack.Screen name="FacultySettings" options={{ title: 'Settings & Security' }}>
           {(props) => <FacultySettingsScreen {...props} onLogout={onLogout} />}
@@ -196,6 +226,11 @@ function NonTeachingPortalStack({ onLogout }) {
           name="NonTeachingPayslips"
           component={NonTeachingPayslipsScreen}
           options={{ title: 'Salary & Payslips' }}
+        />
+        <NonTeachingStack.Screen
+          name="NonTeachingCanteen"
+          component={CampusCanteenScreen}
+          options={{ title: 'Campus Canteen & Wallet' }}
         />
         <NonTeachingStack.Screen
           name="NonTeachingEnquiries"
@@ -370,6 +405,63 @@ function PrincipalPortalStack({ onLogout }) {
   );
 }
 
+function WardenPortalStack({ onLogout }) {
+  return (
+    <WardenProvider>
+      <WardenStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <WardenStack.Screen name="WardenDrawer" options={{ headerShown: false }}>
+          {(props) => <WardenNavigator {...props} onLogout={onLogout} />}
+        </WardenStack.Screen>
+        <WardenStack.Screen
+          name="WardenAllocations"
+          component={WardenAllocationsScreen}
+          options={{ title: 'Student Allocations' }}
+        />
+        <WardenStack.Screen
+          name="WardenTransfers"
+          component={WardenTransfersScreen}
+          options={{ title: 'Transfers & Vacate' }}
+        />
+        <WardenStack.Screen
+          name="WardenReports"
+          component={WardenReportsScreen}
+          options={{ title: 'Hostel Reports & Fees' }}
+        />
+        <WardenStack.Screen
+          name="WardenMyAttendance"
+          component={WardenMyAttendanceScreen}
+          options={{ title: 'My Duty Attendance' }}
+        />
+        <WardenStack.Screen
+          name="WardenMyLeaves"
+          component={WardenMyLeavesScreen}
+          options={{ title: 'Staff Leave Management' }}
+        />
+        <WardenStack.Screen
+          name="WardenHolidays"
+          component={WardenHolidaysScreen}
+          options={{ title: 'Holidays & Duties' }}
+        />
+        <WardenStack.Screen
+          name="WardenReimbursements"
+          component={WardenReimbursementsScreen}
+          options={{ title: 'Hostel Reimbursements' }}
+        />
+      </WardenStack.Navigator>
+    </WardenProvider>
+  );
+}
+
 /**
  * Root Stack Navigator
  * - Automatically mounts the portal drawer matching userRole when authenticated.
@@ -498,6 +590,10 @@ export default function StackNavigator({
         <Stack.Screen name="PrincipalPortal" options={{ headerShown: false }}>
           {() => <PrincipalPortalStack onLogout={onLogout} />}
         </Stack.Screen>
+      ) : userRole === 'WARDEN' ? (
+        <Stack.Screen name="WardenPortal" options={{ headerShown: false }}>
+          {() => <WardenPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
       ) : (
         <>
           {/* Student Portal */}
@@ -530,6 +626,11 @@ export default function StackNavigator({
             name="Notices"
             component={NoticesScreen}
             options={{ title: 'Notice Board' }}
+          />
+          <Stack.Screen
+            name="StudentCanteen"
+            component={CampusCanteenScreen}
+            options={{ title: 'Campus Canteen' }}
           />
           <Stack.Screen name="Profile" options={{ title: 'My Profile' }}>
             {(props) => <ProfileScreen {...props} onLogout={onLogout} />}
