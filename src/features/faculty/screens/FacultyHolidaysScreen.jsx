@@ -10,6 +10,7 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { facultyApi } from '../services/facultyApi';
 import { useFaculty } from '../context/FacultyContext';
 import Card from '../../../components/Card';
@@ -17,6 +18,7 @@ import Input from '../../../components/Input';
 import Badge from '../../../components/Badge';
 import KpiStatCard from '../components/KpiStatCard';
 import SelectSheetModal from '../components/SelectSheetModal';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 const TYPE_OPTIONS = [
@@ -32,7 +34,7 @@ const matchesHolidayType = (holidayType, filterVal) => {
   return String(holidayType || '').toLowerCase().includes(String(filterVal).toLowerCase());
 };
 
-const STATUS_FILTERS = ['All', 'Upcoming', 'Active', 'Completed'];
+const STATUS_FILTERS = ['All', 'Active', 'Upcoming', 'Completed', 'Inactive'];
 
 function isSundaySingleDayHoliday(h) {
   if (!h?.startDate) return false;
@@ -58,6 +60,7 @@ function statusVariant(status) {
 }
 
 export default function FacultyHolidaysScreen() {
+  const insets = useSafeAreaInsets();
   const { selectedCampus } = useFaculty();
   const [holidays, setHolidays] = useState([]);
   const [serverSummary, setServerSummary] = useState(null);
@@ -142,20 +145,31 @@ export default function FacultyHolidaysScreen() {
   }, [holidays, search, selectedType, selectedStatus, selectedMonth, fromDate, toDate]);
 
   const stats = useMemo(() => {
-    const total = serverSummary?.totalHolidays ?? holidays.length;
-    const upcoming =
-      serverSummary?.upcomingHolidays ??
-      holidays.filter((h) => h.lifecycleStatus === 'Upcoming' || h.lifecycleStatus === 'Active').length;
-    const completed =
-      serverSummary?.completedHolidays ??
-      holidays.filter((h) => h.lifecycleStatus === 'Completed').length;
-    const national =
-      serverSummary?.nationalHolidays ??
-      holidays.filter((h) => matchesHolidayType(h.holidayType, 'National')).length;
-    const festival =
-      serverSummary?.festivalHolidays ??
-      holidays.filter((h) => matchesHolidayType(h.holidayType, 'Festival')).length;
-    return { total, upcoming, completed, national, festival };
+    const useServerSummary =
+      serverSummary &&
+      typeof serverSummary.total === 'number' &&
+      serverSummary.total === holidays.length &&
+      holidays.length > 0;
+    const total = useServerSummary
+      ? serverSummary.total
+      : serverSummary?.totalHolidays ?? holidays.length;
+    const national = useServerSummary
+      ? serverSummary.national
+      : serverSummary?.nationalHolidays ??
+        holidays.filter((h) => matchesHolidayType(h.holidayType, 'National')).length;
+    const festival = useServerSummary
+      ? serverSummary.festival
+      : serverSummary?.festivalHolidays ??
+        holidays.filter((h) => matchesHolidayType(h.holidayType, 'Festival')).length;
+    const upcoming = useServerSummary
+      ? serverSummary.upcoming
+      : serverSummary?.upcomingHolidays ??
+        holidays.filter((h) => h.lifecycleStatus === 'Upcoming' || h.lifecycleStatus === 'Active').length;
+    const completed = useServerSummary
+      ? serverSummary.completed
+      : serverSummary?.completedHolidays ??
+        holidays.filter((h) => h.lifecycleStatus === 'Completed').length;
+    return { total, national, festival, upcoming, completed };
   }, [holidays, serverSummary]);
 
   const activeTypeLabel = TYPE_OPTIONS.find((t) => t.value === selectedType)?.label || 'All Types';
@@ -164,7 +178,10 @@ export default function FacultyHolidaysScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -175,53 +192,49 @@ export default function FacultyHolidaysScreen() {
           />
         }
       >
-        {/* Summary KPI Grid (2x2 wrapped, zero horizontal scroll) */}
+        {/* Summary KPI Grid (2-column wrapped, matching Web My Holidays) */}
         <View style={styles.kpiGrid}>
-          <View style={styles.kpiCell}>
-            <KpiStatCard
-              title="Total Holidays"
-              value={stats.total}
-              subtitle="Excluding Sundays"
-              icon="calendar-outline"
-              color={colors.primary}
-            />
-          </View>
-          <View style={styles.kpiCell}>
-            <KpiStatCard
-              title="Upcoming"
-              value={stats.upcoming}
-              subtitle="Remaining this year"
-              icon="time-outline"
-              color={colors.success}
-            />
-          </View>
-          <View style={styles.kpiCell}>
-            <KpiStatCard
-              title="National"
-              value={stats.national}
-              subtitle="Gazetted holidays"
-              icon="flag-outline"
-              color={colors.warning}
-            />
-          </View>
-          <View style={styles.kpiCell}>
-            <KpiStatCard
-              title="Festival"
-              value={stats.festival}
-              subtitle="Cultural closures"
-              icon="sparkles-outline"
-              color={colors.secondary}
-            />
-          </View>
-          <View style={styles.kpiCell}>
-            <KpiStatCard
-              title="Completed"
-              value={stats.completed}
-              subtitle="Observed so far"
-              icon="checkmark-done-outline"
-              color={colors.textSecondary}
-            />
-          </View>
+          <KpiStatCard
+            title="Total Holidays"
+            value={stats.total}
+            subtitle="Excluding Sundays"
+            icon="calendar-outline"
+            icon3d="holiday-total"
+            color={colors.primary}
+          />
+          <KpiStatCard
+            title="National Holidays"
+            value={stats.national}
+            subtitle="Gazetted holidays"
+            icon="flag-outline"
+            icon3d="holiday-national"
+            color={colors.info || colors.secondary}
+          />
+          <KpiStatCard
+            title="Festival Holidays"
+            value={stats.festival}
+            subtitle="Cultural closures"
+            icon="sparkles-outline"
+            icon3d="holiday-festival"
+            color={colors.warning}
+          />
+          <KpiStatCard
+            title="Upcoming Holidays"
+            value={stats.upcoming}
+            subtitle="Remaining this year"
+            icon="time-outline"
+            icon3d="holiday-upcoming"
+            color="#7C3AED"
+          />
+          <KpiStatCard
+            title="Completed Holidays"
+            value={stats.completed}
+            subtitle="Observed so far"
+            icon="checkmark-done-outline"
+            icon3d="holiday-completed"
+            color={colors.success}
+            fullWidth
+          />
         </View>
 
         {/* Filter Card */}
@@ -289,41 +302,64 @@ export default function FacultyHolidaysScreen() {
                 </TouchableOpacity>
               );
             })}
+            {(search.trim() ||
+              selectedType !== 'ALL' ||
+              selectedMonth !== 'ALL' ||
+              selectedStatus !== 'All' ||
+              fromDate.trim() ||
+              toDate.trim()) ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearch('');
+                  setSelectedType('ALL');
+                  setSelectedMonth('ALL');
+                  setSelectedStatus('All');
+                  setFromDate('');
+                  setToDate('');
+                }}
+                style={[styles.chip, { borderColor: colors.danger, backgroundColor: colors.dangerLight }]}
+              >
+                <Text style={[styles.chipText, { color: colors.danger }]}>Reset Filters</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </Card>
 
-        {/* Holiday Cards */}
-        <Text style={styles.sectionTitle}>
-          Holiday Calendar ({filtered.length})
-        </Text>
+        {/* Unified Holiday List Card */}
+        <Card padding={spacing.md}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm }}>
+            <Cms3DIcon name="holiday-management" size={20} />
+            <Text style={styles.sectionTitle}>
+              Holiday List ({filtered.length})
+            </Text>
+          </View>
 
-        {loading ? (
-          <Card>
-            <Text style={styles.emptyText}>Loading academic holidays...</Text>
-          </Card>
-        ) : filtered.length === 0 ? (
-          <Card>
+          {loading ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>Loading academic holidays...</Text>
+            </View>
+          ) : filtered.length === 0 ? (
             <View style={styles.emptyBox}>
               <Ionicons name="calendar-clear-outline" size={36} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>No holidays match these filters</Text>
               <Text style={styles.emptyText}>Try clearing the search query or selecting All Months.</Text>
             </View>
-          </Card>
-        ) : (
-          filtered.map((item) => {
-            const dt = new Date(item.startDate);
-            const dayNum = Number.isNaN(dt.getTime()) ? '--' : dt.getDate();
-            const monStr = Number.isNaN(dt.getTime())
-              ? ''
-              : dt.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
-            const isMulti = item.endDate && item.endDate !== item.startDate;
-            return (
-              <Card
-                key={item.id}
-                style={styles.holidayCard}
-                onPress={() => setDetailHoliday(item)}
-              >
-                <View style={styles.cardRow}>
+          ) : (
+            filtered.map((item, idx) => {
+              const dt = new Date(item.startDate);
+              const dayNum = Number.isNaN(dt.getTime()) ? '--' : dt.getDate();
+              const monStr = Number.isNaN(dt.getTime())
+                ? ''
+                : dt.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
+              const isMulti = item.endDate && item.endDate !== item.startDate;
+              const isLast = idx === filtered.length - 1;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.cardRow, styles.holidayRow, !isLast && styles.holidayDivider]}
+                  activeOpacity={0.75}
+                  onPress={() => setDetailHoliday(item)}
+                >
                   <View style={styles.dateBox}>
                     <Text style={styles.dateMonth}>{monStr}</Text>
                     <Text style={styles.dateDay}>{dayNum}</Text>
@@ -347,11 +383,11 @@ export default function FacultyHolidaysScreen() {
                       </Text>
                     ) : null}
                   </View>
-                </View>
-              </Card>
-            );
-          })
-        )}
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       <SelectSheetModal
@@ -435,12 +471,7 @@ const styles = StyleSheet.create({
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginHorizontal: -spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  kpiCell: {
-    width: '50%',
-    paddingHorizontal: spacing.xs,
+    justifyContent: 'space-between',
     marginBottom: spacing.sm,
   },
   filterCard: { marginBottom: spacing.md },
@@ -486,7 +517,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.sm,
   },
-  holidayCard: { marginBottom: spacing.sm },
+  holidayRow: { paddingVertical: spacing.sm + 2 },
+  holidayDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   dateBox: {
     width: 54,

@@ -11,10 +11,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
+import KpiStatCard from '../components/KpiStatCard';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 const unwrapList = (raw, keys = []) => {
@@ -33,6 +35,7 @@ const isPresentCode = (val) => {
 };
 
 export default function FacultyClassesScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { staffId, selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
   const [sections, setSections] = useState([]);
   const [search, setSearch] = useState('');
@@ -261,7 +264,10 @@ export default function FacultyClassesScreen({ navigation }) {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -274,180 +280,204 @@ export default function FacultyClassesScreen({ navigation }) {
       >
         {/* Summary KPIs */}
         <View style={styles.kpiGrid}>
-          <Card style={styles.kpiCard} padding={spacing.sm}>
-            <Text style={styles.kpiValue}>{kpis.sectionCount}</Text>
-            <Text style={styles.kpiLabel}>Assigned Sections</Text>
-          </Card>
-          <Card style={styles.kpiCard} padding={spacing.sm}>
-            <Text style={styles.kpiValue}>{kpis.subjectCount}</Text>
-            <Text style={styles.kpiLabel}>Subjects Taught</Text>
-          </Card>
-          <Card style={styles.kpiCard} padding={spacing.sm}>
-            <Text style={styles.kpiValue}>{kpis.totalStudents}</Text>
-            <Text style={styles.kpiLabel}>Total Students</Text>
-          </Card>
-          <Card style={styles.kpiCard} padding={spacing.sm}>
-            <Text style={styles.kpiValue}>{kpis.totalWeekly}</Text>
-            <Text style={styles.kpiLabel}>Weekly Periods</Text>
-          </Card>
-        </View>
-
-        {/* Search & Level Filter */}
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search section, subject, or group..."
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
+          <KpiStatCard
+            title="Assigned Sections"
+            value={kpis.sectionCount}
+            subtitle="Active sections"
+            icon="people-outline"
+            icon3d="total-sections"
+            color={colors.primary}
           />
-          {search ? (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
+          <KpiStatCard
+            title="Allocated Subjects"
+            value={kpis.subjectCount}
+            subtitle="Subjects taught"
+            icon="book-outline"
+            icon3d="subjects"
+            color={colors.secondary}
+          />
+          <KpiStatCard
+            title="Total Students"
+            value={kpis.totalStudents}
+            subtitle="Enrolled roster"
+            icon="school-outline"
+            icon3d="total-students"
+            color={colors.success}
+          />
+          <KpiStatCard
+            title="Weekly Contact Hours"
+            value={kpis.totalWeekly}
+            subtitle="Timetable periods"
+            icon="time-outline"
+            icon3d="timetable"
+            color="#7C3AED"
+          />
         </View>
 
-        {levelOptions.length > 1 ? (
-          <View style={styles.chipWrap}>
-            {levelOptions.map((lvl) => {
-              const active = levelFilter === lvl;
-              return (
-                <TouchableOpacity
-                  key={lvl}
-                  style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => setLevelFilter(lvl)}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {lvl}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+        {/* Unified Search & Level Filter Card */}
+        <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+          <View style={[styles.searchBox, levelOptions.length <= 1 && { marginBottom: 0 }]}>
+            <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search section, subject, or group..."
+              placeholderTextColor={colors.textMuted}
+              value={search}
+              onChangeText={setSearch}
+            />
+            {search ? (
+              <TouchableOpacity onPress={() => setSearch('')}>
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
           </View>
-        ) : null}
 
-        {loading ? (
-          <Card style={styles.centerBox}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.mutedText}>Loading assigned classes...</Text>
-          </Card>
-        ) : error ? (
-          <Card style={styles.centerBox}>
-            <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={loadClasses}>
-              <Text style={styles.retryBtnText}>Retry</Text>
-            </TouchableOpacity>
-          </Card>
-        ) : filteredSections.length === 0 ? (
-          <Card style={styles.centerBox}>
-            <Ionicons name="book-outline" size={34} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>No Classes Found</Text>
-            <Text style={styles.mutedText}>
-              No subject allocations or class sections match your filter.
-            </Text>
-          </Card>
-        ) : (
-          filteredSections.map((sec) => {
-            const total = sec.roster.length;
-            const attPct =
-              total > 0 && sec.markedToday > 0
-                ? Math.round((sec.presentToday / total) * 100)
-                : null;
-            return (
-              <Card
-                key={String(sec.sectionId || sec.sectionName)}
-                style={styles.sectionCard}
-                padding={spacing.md}
-              >
-                <View style={styles.secHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.secTitle}>{sec.sectionName}</Text>
-                    <Text style={styles.secSub}>
-                      {[sec.academicLevelName, sec.groupName, sec.roomNumber ? `Room ${sec.roomNumber}` : '']
-                        .filter(Boolean)
-                        .join(' • ') || 'Assigned Class Section'}
+          {levelOptions.length > 1 ? (
+            <View style={[styles.chipWrap, { marginBottom: 0 }]}>
+              {levelOptions.map((lvl) => {
+                const active = levelFilter === lvl;
+                return (
+                  <TouchableOpacity
+                    key={lvl}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setLevelFilter(lvl)}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {lvl}
                     </Text>
-                  </View>
-                  <Badge
-                    text={`${sec.weeklyPeriods} periods/wk`}
-                    variant="info"
-                  />
-                </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+        </Card>
 
-                {/* Subjects */}
-                <View style={styles.subjectsWrap}>
-                  {sec.subjects.map((sub, i) => (
-                    <View key={`${sub.subjectName}-${i}`} style={styles.subjectTag}>
-                      <Ionicons name="book-outline" size={13} color={colors.primary} />
-                      <Text style={styles.subjectTagText}>
-                        {sub.subjectName}
-                        {sub.subjectCode ? ` (${sub.subjectCode})` : ''}
-                        {sub.periods > 0 ? ` • ${sub.periods}/wk` : ''}
+        {/* Unified Assigned Classes Card */}
+        <Card padding={spacing.md}>
+          <Text style={styles.sectionHeading}>
+            Assigned Classes ({filteredSections.length})
+          </Text>
+          {loading ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.mutedText}>Loading assigned classes...</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.centerBox}>
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity style={styles.retryBtn} onPress={loadClasses}>
+                <Text style={styles.retryBtnText}>Retry</Text>
+              </TouchableOpacity>
+            </View>
+          ) : filteredSections.length === 0 ? (
+            <View style={styles.centerBox}>
+              <Ionicons name="book-outline" size={34} color={colors.textMuted} />
+              <Text style={styles.emptyTitle}>No Classes Found</Text>
+              <Text style={styles.mutedText}>
+                No subject allocations or class sections match your filter.
+              </Text>
+            </View>
+          ) : (
+            filteredSections.map((sec, idx) => {
+              const total = sec.roster.length;
+              const attPct =
+                total > 0 && sec.markedToday > 0
+                  ? Math.round((sec.presentToday / total) * 100)
+                  : null;
+              const isLast = idx === filteredSections.length - 1;
+              return (
+                <View
+                  key={String(sec.sectionId || sec.sectionName)}
+                  style={[styles.sectionRow, !isLast && styles.sectionDivider]}
+                >
+                  <View style={styles.secHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.secTitle}>{sec.sectionName}</Text>
+                      <Text style={styles.secSub}>
+                        {[sec.academicLevelName, sec.groupName, sec.roomNumber ? `Room ${sec.roomNumber}` : '']
+                          .filter(Boolean)
+                          .join(' • ') || 'Assigned Class Section'}
                       </Text>
                     </View>
-                  ))}
-                </View>
+                    <Badge
+                      text={`${sec.weeklyPeriods} periods/wk`}
+                      variant="info"
+                    />
+                  </View>
 
-                {/* Live Enrollment & Attendance Row */}
-                <View style={styles.statsRow}>
-                  <View style={styles.statChip}>
-                    <Text style={styles.statVal}>{total}</Text>
-                    <Text style={styles.statLabel}>Students</Text>
+                  {/* Subjects */}
+                  <View style={styles.subjectsWrap}>
+                    {sec.subjects.map((sub, i) => (
+                      <View key={`${sub.subjectName}-${i}`} style={styles.subjectTag}>
+                        <Ionicons name="book-outline" size={13} color={colors.primary} />
+                        <Text style={styles.subjectTagText}>
+                          {sub.subjectName}
+                          {sub.subjectCode ? ` (${sub.subjectCode})` : ''}
+                          {sub.periods > 0 ? ` • ${sub.periods}/wk` : ''}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                  <View style={styles.statChip}>
-                    <Text style={[styles.statVal, { color: colors.primary }]}>{sec.boys}</Text>
-                    <Text style={styles.statLabel}>Boys</Text>
+
+                  {/* Live Enrollment & Attendance Row */}
+                  <View style={styles.statsRow}>
+                    <View style={styles.statChip}>
+                      <Text style={styles.statVal}>{total}</Text>
+                      <Text style={styles.statLabel}>Students</Text>
+                    </View>
+                    <View style={styles.statChip}>
+                      <Text style={[styles.statVal, { color: colors.primary }]}>{sec.boys}</Text>
+                      <Text style={styles.statLabel}>Boys</Text>
+                    </View>
+                    <View style={styles.statChip}>
+                      <Text style={[styles.statVal, { color: '#7C3AED' }]}>{sec.girls}</Text>
+                      <Text style={styles.statLabel}>Girls</Text>
+                    </View>
+                    <View style={styles.statChip}>
+                      <Text
+                        style={[
+                          styles.statVal,
+                          { color: attPct === null ? colors.textMuted : colors.success },
+                        ]}
+                      >
+                        {attPct === null ? '--' : `${attPct}%`}
+                      </Text>
+                      <Text style={styles.statLabel}>Today Att.</Text>
+                    </View>
                   </View>
-                  <View style={styles.statChip}>
-                    <Text style={[styles.statVal, { color: '#7C3AED' }]}>{sec.girls}</Text>
-                    <Text style={styles.statLabel}>Girls</Text>
-                  </View>
-                  <View style={styles.statChip}>
-                    <Text
-                      style={[
-                        styles.statVal,
-                        { color: attPct === null ? colors.textMuted : colors.success },
-                      ]}
+
+                  {/* Action Bar */}
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={styles.secondaryAction}
+                      onPress={() => {
+                        setRosterSearch('');
+                        setRosterModalSection(sec);
+                      }}
                     >
-                      {attPct === null ? '--' : `${attPct}%`}
-                    </Text>
-                    <Text style={styles.statLabel}>Today Att.</Text>
+                      <Ionicons name="people-outline" size={15} color={colors.primary} />
+                      <Text style={styles.secondaryActionText} numberOfLines={1}>Roster</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.secondaryAction}
+                      onPress={() => openTabScreen('AttendanceTab', { sectionId: sec.sectionId })}
+                    >
+                      <Ionicons name="checkbox-outline" size={15} color={colors.primary} />
+                      <Text style={styles.secondaryActionText} numberOfLines={1}>Attendance</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.secondaryAction}
+                      onPress={() => openTabScreen('MarksTab', { sectionId: sec.sectionId })}
+                    >
+                      <Ionicons name="create-outline" size={15} color={colors.primary} />
+                      <Text style={styles.secondaryActionText} numberOfLines={1}>Marks</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
-
-                {/* Action Bar */}
-                <View style={styles.actionRow}>
-                  <TouchableOpacity
-                    style={styles.secondaryAction}
-                    onPress={() => {
-                      setRosterSearch('');
-                      setRosterModalSection(sec);
-                    }}
-                  >
-                    <Ionicons name="people-outline" size={15} color={colors.primary} />
-                    <Text style={styles.secondaryActionText}>View Roster</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.secondaryAction}
-                    onPress={() => openTabScreen('AttendanceTab', { sectionId: sec.sectionId })}
-                  >
-                    <Ionicons name="checkbox-outline" size={15} color={colors.primary} />
-                    <Text style={styles.secondaryActionText}>Attendance</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.secondaryAction}
-                    onPress={() => openTabScreen('MarksTab', { sectionId: sec.sectionId })}
-                  >
-                    <Ionicons name="create-outline" size={15} color={colors.primary} />
-                    <Text style={styles.secondaryActionText}>Marks</Text>
-                  </TouchableOpacity>
-                </View>
-              </Card>
-            );
-          })
-        )}
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       {/* Live Section Student Roster Modal */}
@@ -527,17 +557,14 @@ const styles = StyleSheet.create({
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
   },
-  kpiCard: { width: '48.8%', alignItems: 'center' },
-  kpiValue: { ...typography.h2, color: colors.primary, fontSize: 20 },
-  kpiLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: borderRadius.md,
@@ -556,14 +583,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 6,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { ...typography.caption, fontWeight: '700', color: colors.textSecondary },
   chipTextActive: { color: colors.white },
-  sectionCard: { marginBottom: spacing.md },
+  sectionHeading: { ...typography.title, fontSize: 16, marginBottom: spacing.xs },
+  sectionRow: { paddingVertical: spacing.sm + 4 },
+  sectionDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   secHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',

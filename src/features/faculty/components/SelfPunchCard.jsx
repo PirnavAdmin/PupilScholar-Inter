@@ -4,7 +4,38 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
 import Button from '../../../components/Button';
 import Badge from '../../../components/Badge';
+import Cms3DIcon from './Cms3DIcon';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
+
+function parseTimeToMinutes(timeStr) {
+  if (!timeStr || timeStr === '--' || timeStr === '--:--') return null;
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const ampm = match[3]?.toUpperCase();
+  if (ampm === 'PM' && hours < 12) hours += 12;
+  if (ampm === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+function calculateDurationStr(inTime, outTime, isActive = false) {
+  const inMins = parseTimeToMinutes(inTime);
+  if (inMins === null) return '--:--';
+  let targetMins = null;
+  if (outTime && outTime !== '--' && outTime !== '--:--') {
+    targetMins = parseTimeToMinutes(outTime);
+  } else if (isActive) {
+    const now = new Date();
+    targetMins = now.getHours() * 60 + now.getMinutes();
+  }
+  if (targetMins === null) return '--:--';
+  let diff = targetMins - inMins;
+  if (diff < 0) diff += 24 * 60;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return `${h}h ${m}m`;
+}
 
 export default function SelfPunchCard({
   attendance,
@@ -32,7 +63,7 @@ export default function SelfPunchCard({
     : isPunchedIn
     ? 'Checked In'
     : isPunchedOut
-    ? 'Shift Completed'
+    ? 'Checked Out'
     : 'Not Checked In';
 
   const startStr = attendance?.shiftStartTime && attendance.shiftStartTime !== '--' ? attendance.shiftStartTime : '08:30 AM';
@@ -43,15 +74,23 @@ export default function SelfPunchCard({
   const normalizedRange = shiftRange.replace(/[\s–-]+/g, '').toLowerCase();
   const displayShiftLabel =
     rawShiftName && rawShiftName !== '--' && normalizedName !== normalizedRange
-      ? `${rawShiftName} • ${shiftRange}`
-      : `Campus Shift • ${shiftRange}`;
+      ? `Campus Shift (${rawShiftName}): ${shiftRange}`
+      : `Campus Shift: ${shiftRange}`;
+
+  const inTime = attendance?.inTime && attendance.inTime !== '--' ? attendance.inTime : '';
+  const outTime = attendance?.outTime && attendance.outTime !== '--' ? attendance.outTime : '';
+  const workingHours = isPunchedOut
+    ? calculateDurationStr(inTime, outTime, false)
+    : inTime && !outTime && !isMissed
+    ? calculateDurationStr(inTime, null, true)
+    : '--:--';
 
   return (
     <Card style={styles.card} padding={spacing.md}>
       <View style={styles.headerRow}>
         <View style={styles.titleBlock}>
-          <Ionicons name="finger-print-outline" size={20} color={colors.primary} />
-          <Text style={styles.title}>Today's Shift Punch</Text>
+          <Cms3DIcon name="staff-attendance" size={24} />
+          <Text style={styles.title} numberOfLines={1}>Today's Attendance Summary</Text>
         </View>
         <Badge text={badgeText} variant={badgeVariant} />
       </View>
@@ -60,13 +99,25 @@ export default function SelfPunchCard({
 
       <View style={styles.timeGrid}>
         <View style={styles.timeBox}>
-          <Text style={styles.timeLabel}>Check-In</Text>
-          <Text style={styles.timeValue}>{attendance?.inTime || '--:--'}</Text>
+          <Text style={styles.timeLabel}>CHECK IN</Text>
+          <Text style={styles.timeValue} numberOfLines={1} adjustsFontSizeToFit>
+            {inTime || '--:--'}
+          </Text>
         </View>
         <View style={styles.timeBox}>
-          <Text style={styles.timeLabel}>Check-Out</Text>
-          <Text style={styles.timeValue}>
-            {isMissed ? 'Missed' : attendance?.outTime || '--:--'}
+          <Text style={styles.timeLabel}>CHECK OUT</Text>
+          <Text
+            style={[styles.timeValue, isMissed && { color: colors.danger }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {isMissed ? 'Missed' : outTime || '--:--'}
+          </Text>
+        </View>
+        <View style={styles.timeBox}>
+          <Text style={styles.timeLabel}>WORKING HOURS</Text>
+          <Text style={styles.timeValue} numberOfLines={1} adjustsFontSizeToFit>
+            {workingHours}
           </Text>
         </View>
       </View>
@@ -74,7 +125,7 @@ export default function SelfPunchCard({
       {markedByAdmin ? (
         <View style={styles.adminNote}>
           <Ionicons name="shield-checkmark-outline" size={16} color={colors.success} />
-          <Text style={styles.adminNoteText}>Attendance recorded by Administration</Text>
+          <Text style={styles.adminNoteText}>Present | Marked by Admin</Text>
         </View>
       ) : isMissed ? (
         <TouchableOpacity style={styles.regularizeBtn} onPress={onRegularize}>
@@ -83,7 +134,7 @@ export default function SelfPunchCard({
         </TouchableOpacity>
       ) : !isPunchedIn && !isPunchedOut ? (
         <Button
-          title="Check In Now"
+          title="Check In"
           variant="success"
           loading={loading}
           onPress={onCheckIn}
@@ -91,7 +142,7 @@ export default function SelfPunchCard({
         />
       ) : isPunchedIn ? (
         <Button
-          title="Check Out Now"
+          title="Check Out"
           variant="danger"
           loading={loading}
           onPress={onCheckOut}
@@ -128,7 +179,8 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.title,
-    fontSize: 16,
+    fontSize: 15.5,
+    flexShrink: 1,
   },
   shiftText: {
     ...typography.caption,
@@ -137,7 +189,7 @@ const styles = StyleSheet.create({
   },
   timeGrid: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
     marginBottom: spacing.md,
   },
   timeBox: {
@@ -146,16 +198,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xs + 2,
     borderRadius: borderRadius.md,
     alignItems: 'center',
   },
   timeLabel: {
     ...typography.caption,
-    fontSize: 11,
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   timeValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.text,
     marginTop: 3,

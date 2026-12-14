@@ -12,6 +12,7 @@ import {
   Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty, computeProfileCompletion } from '../context/FacultyContext';
 import { useAuth } from '../../../context/AuthContext';
 import { facultyApi } from '../services/facultyApi';
@@ -83,7 +84,8 @@ const DOC_TYPE_OPTIONS = [
 const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const PIN_REGEX = /^[1-9][0-9]{5}$/;
 
-export default function FacultyProfileScreen({ navigation, onLogout }) {
+export default function FacultyProfileScreen({ navigation, route, onLogout }) {
+  const insets = useSafeAreaInsets();
   const {
     staffId,
     profile,
@@ -94,7 +96,15 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
   } = useFaculty();
   const { logout } = useAuth();
 
-  const [activeStep, setActiveStep] = useState(0);
+  const [activeStep, setActiveStep] = useState(
+    typeof route?.params?.stepIndex === 'number' ? route.params.stepIndex : 0
+  );
+
+  useEffect(() => {
+    if (typeof route?.params?.stepIndex === 'number') {
+      setActiveStep(route.params.stepIndex);
+    }
+  }, [route?.params?.stepIndex]);
   const [form, setForm] = useState({});
   const [confirmAccountNumber, setConfirmAccountNumber] = useState('');
   const [saving, setSaving] = useState(false);
@@ -150,6 +160,7 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
         ifsc: profile.ifscCode || profile.ifsc || bank.ifscCode || '',
         branch: profile.branchName || profile.branch || bank.branchName || '',
         accountType: profile.accountType || bank.accountType || 'Salary Account',
+        uanNumber: profile.uanNumber || profile.pfNumber || bank.uanNumber || bank.pfNumber || '',
         pin: profile.pincode || profile.pin || '',
         emergencyContactName: profile.emergencyContactName || ec.name || '',
         emergencyContactMobile: profile.emergencyContactMobile || ec.mobile || '',
@@ -355,7 +366,12 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
+      >
         {/* Onboarding Gate Banner if locked */}
         {!isPortalUnlocked ? (
           <Card style={styles.gateBanner} variant="outlined">
@@ -689,7 +705,16 @@ export default function FacultyProfileScreen({ navigation, onLogout }) {
         {activeStep === 3 ? (
           <Card style={styles.stepCard}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.cardHeading}>Work Experience</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardHeading}>Work Experience</Text>
+                <Text style={styles.helperLabel}>
+                  Total Experience:{' '}
+                  {(form.experience || [])
+                    .reduce((sum, e) => sum + (Number(e.totalExp) || 0), 0)
+                    .toFixed(1)}{' '}
+                  Years
+                </Text>
+              </View>
               <Button
                 title="+ Add"
                 size="sm"
@@ -964,7 +989,7 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 22, fontWeight: '800', color: colors.white },
   fullName: { ...typography.title, color: colors.text },
   roleLine: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  badgeRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 6 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: 6 },
   progressWrap: { marginTop: spacing.md },
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   progressLabel: { ...typography.caption, fontWeight: '600', color: colors.textSecondary },
@@ -979,11 +1004,12 @@ const styles = StyleSheet.create({
   stepperGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    justifyContent: 'space-between',
     marginBottom: spacing.md,
   },
   stepTile: {
-    width: '48.8%',
+    width: '48.6%',
+    marginBottom: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

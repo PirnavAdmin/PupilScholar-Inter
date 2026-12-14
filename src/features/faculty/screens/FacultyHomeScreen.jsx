@@ -7,6 +7,7 @@ import {
   RefreshControl,
   TouchableOpacity,
   Alert,
+  Image,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ import Badge from '../../../components/Badge';
 import SelfPunchCard from '../components/SelfPunchCard';
 import KpiStatCard from '../components/KpiStatCard';
 import AcademicContextModal from '../components/AcademicContextModal';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { useAuth } from '../../../context/AuthContext';
@@ -169,15 +171,18 @@ export default function FacultyHomeScreen({ navigation }) {
   const {
     staffId,
     profile,
+    photoUrl,
     selectedCampus,
     selectedBoard,
     selectedAcademicYear,
     todayAttendance,
     setTodayAttendance,
-    unreadNotifications,
     connectionError,
     refreshFacultyContext,
+    canAccessModule,
   } = useFaculty();
+
+  const [imgError, setImgError] = useState(false);
 
   const [slots, setSlots] = useState([]);
   const [dashboardError, setDashboardError] = useState(null);
@@ -644,15 +649,97 @@ export default function FacultyHomeScreen({ navigation }) {
       .slice(0, 4);
   }, [rawExams]);
 
-  // Exact Website 6 Quick Actions
+  // Exact Website 6 Quick Actions (matching FacultyDashboardHome.jsx QUICK_ACTIONS + RBAC)
   const quickActions = [
-    { id: 'att', title: 'Mark Attendance', sub: 'Daily Roll Call', icon: 'checkbox-outline', color: colors.success, screen: 'AttendanceTab' },
-    { id: 'marks', title: 'Enter Marks', sub: 'Scores & Drafts', icon: 'create-outline', color: colors.warning, screen: 'MarksTab' },
-    { id: 'tt', title: 'My Timetable', sub: `${todayLectures.length} Today`, icon: 'time-outline', color: colors.primary, screen: 'TimetableTab' },
-    { id: 'myatt', title: 'My Attendance', sub: 'Punch & Logs', icon: 'finger-print-outline', color: colors.success, screen: 'FacultyMyAttendance' },
-    { id: 'leave', title: 'Apply Leave', sub: `${myAttMetrics.leaveBalance} Days Bal`, icon: 'calendar-outline', color: '#7C3AED', screen: 'FacultyLeave' },
-    { id: 'duty', title: 'Exam Duties', sub: `${duties.length} Allotted`, icon: 'ribbon-outline', color: colors.secondary, screen: 'FacultyExamDuties' },
-  ];
+    { id: 'att', title: 'Mark Attendance', sub: 'Daily Roll Call', icon: 'checkbox-outline', icon3d: 'mark-attendance', color: colors.success, screen: 'AttendanceTab', permissionKey: 'attendance' },
+    { id: 'marks', title: 'Enter Marks', sub: 'Scores & Drafts', icon: 'create-outline', icon3d: 'create-exam', color: colors.warning, screen: 'MarksTab', permissionKey: 'marks' },
+    { id: 'tt', title: 'My Timetable', sub: `${todayLectures.length} Today`, icon: 'time-outline', icon3d: 'create-section', color: colors.primary, screen: 'TimetableTab', permissionKey: 'timetable' },
+    { id: 'myatt', title: 'My Attendance', sub: 'Punch & Logs', icon: 'finger-print-outline', icon3d: 'teaching-staff', color: colors.success, screen: 'FacultyMyAttendance', permissionKey: 'myattendance' },
+    { id: 'leave', title: 'Apply Leave', sub: `${myAttMetrics.leaveBalance} Days Bal`, icon: 'calendar-outline', icon3d: 'add-staff', color: '#7C3AED', screen: 'FacultyLeave', permissionKey: 'leave' },
+    { id: 'duty', title: 'Exam Duties', sub: `${duties.length} Allotted`, icon: 'ribbon-outline', icon3d: 'total-groups', color: colors.secondary, screen: 'FacultyExamDuties', permissionKey: 'examduties' },
+  ].filter((a) => !a.permissionKey || canAccessModule(a.permissionKey));
+
+  const visibleKpis = [
+    {
+      key: 'classes',
+      permissionKey: 'classes',
+      title: 'My Classes',
+      value: overallAttendance.total || 0,
+      badge: `${facultySections.length} SECTION${facultySections.length === 1 ? '' : 'S'}`,
+      subtitle: facultySections.map((s) => s.sectionName).join(', ') || 'No assigned sections',
+      icon: 'people-outline',
+      icon3d: 'total-students',
+      color: colors.success,
+      screen: 'FacultyClasses',
+    },
+    {
+      key: 'lectures',
+      permissionKey: 'timetable',
+      title: "Today's Lectures",
+      value: todayLectures.length,
+      badge:
+        todayLectures.length === 0
+          ? 'NO SESSIONS'
+          : lectureCounts.completed > 0
+          ? `${lectureCounts.completed} COMPLETED`
+          : 'SCHEDULED',
+      subtitle:
+        todayLectures.length === 0
+          ? 'No lectures scheduled today'
+          : lectureCounts.remaining === 0
+          ? 'All lectures completed today'
+          : `${lectureCounts.remaining} remaining lecture${lectureCounts.remaining === 1 ? '' : 's'} today`,
+      icon: 'time-outline',
+      icon3d: 'teaching-staff',
+      color: colors.primary,
+      screen: 'TimetableTab',
+    },
+    {
+      key: 'attendance',
+      permissionKey: 'attendance',
+      title: 'Student Attendance',
+      value: `${overallAttendance.percentage || 0}%`,
+      badge: 'TODAY',
+      subtitle: `${overallAttendance.present || 0} / ${overallAttendance.total || 0} students present`,
+      icon: 'checkmark-done-outline',
+      icon3d: 'mark-attendance',
+      color: colors.success,
+      screen: 'AttendanceTab',
+    },
+    {
+      key: 'marks',
+      permissionKey: 'marks',
+      title: 'Marks Evaluation',
+      value: evaluations.length,
+      badge: evaluations.length > 0 ? 'LIVE' : 'NONE',
+      subtitle:
+        evaluations[0]?.examinationName ||
+        evaluations[0]?.examName ||
+        evaluations[0]?.subjectName ||
+        'No evaluations assigned',
+      icon: 'document-text-outline',
+      icon3d: 'create-exam',
+      color: colors.warning,
+      screen: 'MarksTab',
+    },
+    {
+      key: 'duties',
+      permissionKey: 'examduties',
+      title: 'Exam Duties',
+      value: duties.length,
+      badge: duties.length > 0 ? 'ASSIGNED' : 'NONE',
+      subtitle:
+        duties.length > 0
+          ? `Next: ${duties[0].subjectName || duties[0].examName || 'Duty'} (${
+              duties[0].dutyDate ? String(duties[0].dutyDate).split('T')[0] : 'Assigned'
+            })`
+          : 'No upcoming invigilation duties',
+      icon: 'ribbon-outline',
+      icon3d: 'total-sections',
+      color: '#7C3AED',
+      screen: 'FacultyExamDuties',
+    },
+  ].filter((k) => !k.permissionKey || canAccessModule(k.permissionKey));
 
   const firstName = profile?.firstName || (profile?.fullName || user?.name || 'Faculty').split(' ')[0];
   const displayName = profile?.fullName || user?.name || 'Teaching Staff';
@@ -666,57 +753,53 @@ export default function FacultyHomeScreen({ navigation }) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      {/* Greeting & Academic Context Banner (matches Website Dashboard Header) */}
+      {/* Profile & Assigned Context Banner */}
       <Card style={styles.bannerCard} padding={spacing.md}>
         <View style={styles.bannerTop}>
           <View style={styles.avatarCircle}>
-            <Ionicons name="school" size={24} color={colors.white} />
+            {photoUrl && !imgError ? (
+              <Image
+                source={{ uri: photoUrl }}
+                style={styles.avatarImg}
+                onError={() => setImgError(true)}
+              />
+            ) : (
+              <Text style={styles.avatarInitials}>
+                {displayName
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0].toUpperCase())
+                  .join('') || 'TF'}
+              </Text>
+            )}
           </View>
           <View style={styles.bannerInfo}>
-            <Text style={styles.greetingText}>
-              {getGreeting()}, {firstName}!
-            </Text>
+            <Text style={styles.greetingText}>{getGreeting()},</Text>
             <Text style={styles.facultyName} numberOfLines={1}>
               {displayName}
             </Text>
             <Text style={styles.roleMeta} numberOfLines={1}>
-              {profile?.designation || 'Faculty'} • {empCode}
+              {[profile?.designation || 'Faculty', profile?.department, empCode !== '--' ? empCode : '']
+                .filter(Boolean)
+                .join(' • ')}
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('FacultyNotifications')}
-            style={styles.bellBtn}
-          >
-            <Ionicons name="notifications-outline" size={22} color={colors.white} />
-            {unreadNotifications > 0 && <View style={styles.dotBadge} />}
-          </TouchableOpacity>
         </View>
 
-        <View style={styles.bannerFooterRow}>
-          <TouchableOpacity
-            style={styles.contextPill}
-            onPress={() => setContextModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="business-outline" size={14} color={colors.primaryLight} />
-            <Text style={styles.contextPillText} numberOfLines={1}>
-              {selectedCampus?.campusCode || selectedCampus?.code || 'MAIN'} •{' '}
-              {selectedBoard?.boardCode || selectedBoard?.code || 'BIEAP'} •{' '}
-              {selectedAcademicYear?.yearName || selectedAcademicYear?.name || '2026-2027'}
-            </Text>
-            <Ionicons name="chevron-down" size={14} color={colors.primaryLight} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.syncPill}
-            onPress={onRefresh}
-            disabled={refreshing}
-          >
-            <Ionicons name="refresh-outline" size={13} color={colors.white} />
-            <Text style={styles.syncPillText} numberOfLines={1}>
-              {lastUpdated.split(',')[1]?.trim() || 'Refresh'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={styles.contextPill}
+          onPress={() => setContextModalVisible(true)}
+          activeOpacity={0.82}
+        >
+          <Ionicons name="business-outline" size={14} color={colors.primaryLight} />
+          <Text style={styles.contextPillText} numberOfLines={1}>
+            {selectedCampus?.campusCode || selectedCampus?.code || selectedCampus?.name || 'Campus'} •{' '}
+            {selectedBoard?.boardCode || selectedBoard?.code || selectedBoard?.boardName || 'Board'} •{' '}
+            {selectedAcademicYear?.academicYearName || selectedAcademicYear?.yearName || selectedAcademicYear?.name || 'Academic Year'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.primaryLight} />
+        </TouchableOpacity>
       </Card>
 
       {/* Connection / API Diagnostic Banner if unreachable */}
@@ -760,102 +843,52 @@ export default function FacultyHomeScreen({ navigation }) {
         loading={punchLoading}
       />
 
-      {/* 5 Website KPI Cards */}
-      <Text style={styles.sectionTitle}>Faculty Metrics</Text>
-      <View style={styles.kpiGrid}>
-        <KpiStatCard
-          title="My Classes"
-          value={overallAttendance.total || 0}
-          badge={`${facultySections.length} SECTION${facultySections.length === 1 ? '' : 'S'}`}
-          subtitle={facultySections.map((s) => s.sectionName).join(', ') || 'No assigned sections'}
-          icon="people-outline"
-          color={colors.success}
-          onPress={() => navigation.navigate('FacultyClasses')}
-        />
-        <KpiStatCard
-          title="Today's Lectures"
-          value={todayLectures.length}
-          badge={
-            todayLectures.length === 0
-              ? 'NO SESSIONS'
-              : lectureCounts.completed > 0
-              ? `${lectureCounts.completed} COMPLETED`
-              : 'SCHEDULED'
-          }
-          subtitle={
-            todayLectures.length === 0
-              ? 'No lectures today'
-              : lectureCounts.remaining === 0
-              ? 'All completed today'
-              : `${lectureCounts.remaining} remaining today`
-          }
-          icon="time-outline"
-          color={colors.primary}
-          onPress={() => navigation.navigate('TimetableTab')}
-        />
-        <KpiStatCard
-          title="Student Attendance"
-          value={`${overallAttendance.percentage || 0}%`}
-          badge="TODAY"
-          subtitle={`${overallAttendance.present || 0} / ${overallAttendance.total || 0} students present`}
-          icon="checkmark-done-outline"
-          color={colors.success}
-          onPress={() => navigation.navigate('AttendanceTab')}
-        />
-        <KpiStatCard
-          title="Marks Evaluation"
-          value={evaluations.length}
-          badge={evaluations.length > 0 ? 'LIVE' : 'NONE'}
-          subtitle={
-            evaluations[0]?.examinationName ||
-            evaluations[0]?.examName ||
-            evaluations[0]?.subjectName ||
-            'No evaluations assigned'
-          }
-          icon="document-text-outline"
-          color={colors.warning}
-          onPress={() => navigation.navigate('MarksTab')}
-        />
-        <KpiStatCard
-          title="Exam Duties"
-          value={duties.length}
-          badge={duties.length > 0 ? 'ASSIGNED' : 'NONE'}
-          subtitle={
-            duties.length > 0
-              ? `Next: ${duties[0].subjectName || duties[0].examName || 'Duty'} (${
-                  duties[0].dutyDate ? String(duties[0].dutyDate).split('T')[0] : 'Assigned'
-                })`
-              : 'No upcoming invigilation duties'
-          }
-          icon="ribbon-outline"
-          color="#7C3AED"
-          fullWidth
-          onPress={() => navigation.navigate('FacultyExamDuties')}
-        />
-      </View>
+      {/* 5 Website KPI Cards with 3D Icons (matching FacultyDashboardHome.jsx) */}
+      {visibleKpis.length > 0 && (
+        <View style={styles.kpiGrid}>
+          {visibleKpis.map((k, idx) => (
+            <KpiStatCard
+              key={k.key}
+              title={k.title}
+              value={k.value}
+              badge={k.badge}
+              subtitle={k.subtitle}
+              icon={k.icon}
+              icon3d={k.icon3d}
+              color={k.color}
+              fullWidth={visibleKpis.length % 2 === 1 && idx === visibleKpis.length - 1}
+              onPress={() => navigation.navigate(k.screen)}
+            />
+          ))}
+        </View>
+      )}
 
-      {/* Quick Actions (Exact 6 Website Actions) */}
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
-      <View style={styles.actionGrid}>
-        {quickActions.map((item) => (
-          <Card
-            key={item.id}
-            style={styles.actionCard}
-            padding={spacing.md}
-            onPress={() => navigation.navigate(item.screen)}
-          >
-            <View style={[styles.actionIconBox, { backgroundColor: item.color + '1A' }]}>
-              <Ionicons name={item.icon} size={20} color={item.color} />
-            </View>
-            <Text style={styles.actionTitle} numberOfLines={1}>
-              {item.title}
-            </Text>
-            <Text style={styles.actionSub} numberOfLines={1}>
-              {item.sub}
-            </Text>
-          </Card>
-        ))}
-      </View>
+      {/* Quick Actions (Unified Single Card Container matching Website) */}
+      {quickActions.length > 0 && (
+        <Card style={styles.analyticsCard} padding={spacing.md}>
+          <Text style={[styles.cardTitle, { marginBottom: spacing.sm }]}>Quick Actions</Text>
+          <View style={styles.actionGrid}>
+            {quickActions.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.actionTile}
+                activeOpacity={0.78}
+                onPress={() => navigation.navigate(item.screen)}
+              >
+                <View style={[styles.actionIconBox, { backgroundColor: item.color + '1A' }]}>
+                  <Cms3DIcon name={item.icon3d} size={26} />
+                </View>
+                <Text style={styles.actionTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={styles.actionSub} numberOfLines={1}>
+                  {item.sub}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </Card>
+      )}
 
       {/* Card 1: Student Attendance (Today) */}
       <Card style={styles.analyticsCard} padding={spacing.md}>
@@ -1015,16 +1048,19 @@ export default function FacultyHomeScreen({ navigation }) {
 
         <View style={styles.chipsWrap}>
           <View style={styles.metricChipWide}>
+            <Cms3DIcon name="total-students" size={16} />
             <Text style={styles.metricChipLabel}>Total Students</Text>
             <Text style={styles.metricChipVal}>{overallAttendance.total}</Text>
           </View>
           <View style={styles.metricChipWide}>
+            <Cms3DIcon name="total-students" size={16} />
             <Text style={styles.metricChipLabel}>Boys</Text>
             <Text style={[styles.metricChipVal, { color: colors.primary }]}>
               {overallAttendance.boys}
             </Text>
           </View>
           <View style={styles.metricChipWide}>
+            <Cms3DIcon name="total-students" size={16} />
             <Text style={styles.metricChipLabel}>Girls</Text>
             <Text style={[styles.metricChipVal, { color: '#7C3AED' }]}>
               {overallAttendance.girls}
@@ -1041,52 +1077,58 @@ export default function FacultyHomeScreen({ navigation }) {
         </TouchableOpacity>
       </Card>
 
-      {/* Card 3: Today's Lecture Schedule */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Today's Lecture Schedule ({todayLectures.length})</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('TimetableTab')}>
-          <Text style={styles.linkText}>View Full Timetable</Text>
-        </TouchableOpacity>
-      </View>
+      {/* Card 3: Today's Lecture Schedule (Single Unified Container) */}
+      <Card style={styles.analyticsCard} padding={spacing.md}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Today's Lecture Schedule ({todayLectures.length})</Text>
+        </View>
 
-      {todayLectures.length === 0 ? (
-        <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+        {todayLectures.length === 0 ? (
           <View style={styles.emptyRow}>
             <Ionicons name="calendar-clear-outline" size={20} color={colors.textMuted} />
             <Text style={styles.emptyText}>No lectures scheduled for today.</Text>
           </View>
-        </Card>
-      ) : (
-        todayLectures.map((slot, idx) => {
-          const st = getLectureState(slot.startTime, slot.endTime);
-          const sectionLabel =
-            [slot.groupName, slot.sectionName].filter(Boolean).join(' ') || 'General';
-          const roomLabel =
-            slot.roomCode || slot.roomName
-              ? `Room ${slot.roomCode || slot.roomName}`
-              : 'Classroom TBA';
-          return (
-            <Card
-              key={slot.id || idx}
-              style={styles.lectureCard}
-              padding={spacing.md}
-              onPress={() => navigation.navigate('AttendanceTab', { sectionId: slot.sectionId })}
-            >
-              <View style={styles.lectureTop}>
-                <Text style={styles.lectureTime}>
-                  {formatTime12h(slot.startTime)} – {formatTime12h(slot.endTime)}
+        ) : (
+          todayLectures.map((slot, idx) => {
+            const st = getLectureState(slot.startTime, slot.endTime);
+            const sectionLabel =
+              [slot.groupName, slot.sectionName].filter(Boolean).join(' ') || 'General';
+            const roomLabel =
+              slot.roomCode || slot.roomName
+                ? `Room ${slot.roomCode || slot.roomName}`
+                : 'Classroom TBA';
+            const isLast = idx === todayLectures.length - 1;
+            return (
+              <TouchableOpacity
+                key={slot.id || idx}
+                style={[styles.groupedRow, !isLast && styles.groupedRowBorder]}
+                activeOpacity={0.75}
+                onPress={() => navigation.navigate('AttendanceTab', { sectionId: slot.sectionId })}
+              >
+                <View style={styles.lectureTop}>
+                  <Text style={styles.lectureTime}>
+                    {formatTime12h(slot.startTime)} – {formatTime12h(slot.endTime)}
+                  </Text>
+                  <Badge text={st.label} variant={st.variant} />
+                </View>
+                <Text style={styles.lectureSubject}>{slot.subjectName || slot.subjectCode}</Text>
+                <Text style={styles.lectureMeta}>
+                  {sectionLabel} • {roomLabel}
+                  {slot.academicLevelName ? ` • ${slot.academicLevelName}` : ''}
                 </Text>
-                <Badge text={st.label} variant={st.variant} />
-              </View>
-              <Text style={styles.lectureSubject}>{slot.subjectName || slot.subjectCode}</Text>
-              <Text style={styles.lectureMeta}>
-                {sectionLabel} • {roomLabel}
-                {slot.academicLevelName ? ` • ${slot.academicLevelName}` : ''}
-              </Text>
-            </Card>
-          );
-        })
-      )}
+              </TouchableOpacity>
+            );
+          })
+        )}
+
+        <TouchableOpacity
+          style={styles.cardFooterBtn}
+          onPress={() => navigation.navigate('TimetableTab')}
+        >
+          <Text style={styles.linkText}>View Full Timetable</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.primary} />
+        </TouchableOpacity>
+      </Card>
 
       {/* Card 4: My Attendance (Monthly Overview) */}
       <Card style={styles.analyticsCard} padding={spacing.md}>
@@ -1153,66 +1195,92 @@ export default function FacultyHomeScreen({ navigation }) {
         </TouchableOpacity>
       </Card>
 
-      {/* Card 5: Upcoming Holidays (Filtered strictly to non-completed upcoming items) */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Upcoming Holidays ({upcomingHolidays.length})</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('FacultyHolidays')}>
-          <Text style={styles.linkText}>View Holiday Calendar</Text>
-        </TouchableOpacity>
-      </View>
-      {upcomingHolidays.length === 0 ? (
-        <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+      {/* Card 5: Upcoming Holidays (Single Unified Container) */}
+      <Card style={styles.analyticsCard} padding={spacing.md}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Upcoming Holidays ({upcomingHolidays.length})</Text>
+        </View>
+        {upcomingHolidays.length === 0 ? (
           <View style={styles.emptyRow}>
             <Ionicons name="sunny-outline" size={20} color={colors.textMuted} />
             <Text style={styles.emptyText}>No upcoming holidays scheduled.</Text>
           </View>
-        </Card>
-      ) : (
-        upcomingHolidays.map((h) => (
-          <Card key={h.id} style={styles.infoListCard} padding={spacing.md}>
-            <View style={styles.infoListRow}>
-              <View style={{ flex: 1, paddingRight: spacing.sm }}>
-                <Text style={styles.infoListTitle}>{h.name}</Text>
-                <Text style={styles.infoListSub}>
-                  {h.dateRangeText}
-                  {h.dayOfWeek ? ` • ${h.dayOfWeek}` : ''} • {h.durationText} • {h.type}
-                </Text>
-              </View>
-              <Badge text={h.badge} variant="info" />
-            </View>
-          </Card>
-        ))
-      )}
-
-      {/* Card 6: Upcoming Examinations (Filtered strictly to upcoming / ongoing) */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Upcoming Examinations ({upcomingExams.length})</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('FacultyExamDuties')}>
-          <Text style={styles.linkText}>View Exam Duties</Text>
+        ) : (
+          upcomingHolidays.map((h, idx) => {
+            const isLast = idx === upcomingHolidays.length - 1;
+            return (
+                <TouchableOpacity
+                  key={h.id}
+                  style={[styles.groupedRow, styles.infoListRow, !isLast && styles.groupedRowBorder]}
+                  activeOpacity={0.75}
+                  onPress={() => navigation.navigate('FacultyHolidays')}
+                >
+                  <View style={styles.infoListIconBox}>
+                    <Cms3DIcon name="holiday-management" size={20} />
+                  </View>
+                  <View style={{ flex: 1, paddingRight: spacing.sm }}>
+                    <Text style={styles.infoListTitle}>{h.name}</Text>
+                    <Text style={styles.infoListSub}>
+                      {h.dateRangeText}
+                      {h.dayOfWeek ? ` • ${h.dayOfWeek}` : ''} • {h.durationText} • {h.type}
+                    </Text>
+                  </View>
+                  <Badge text={h.badge} variant="info" />
+                </TouchableOpacity>
+            );
+          })
+        )}
+        <TouchableOpacity
+          style={styles.cardFooterBtn}
+          onPress={() => navigation.navigate('FacultyHolidays')}
+        >
+          <Text style={styles.linkText}>View Holiday Calendar</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.primary} />
         </TouchableOpacity>
-      </View>
-      {upcomingExams.length === 0 ? (
-        <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+      </Card>
+
+      {/* Card 6: Upcoming Examinations (Single Unified Container) */}
+      <Card style={styles.analyticsCard} padding={spacing.md}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Upcoming Examinations ({upcomingExams.length})</Text>
+        </View>
+        {upcomingExams.length === 0 ? (
           <View style={styles.emptyRow}>
             <Ionicons name="document-text-outline" size={20} color={colors.textMuted} />
             <Text style={styles.emptyText}>No upcoming examinations scheduled.</Text>
           </View>
-        </Card>
-      ) : (
-        upcomingExams.map((ex) => (
-          <Card key={ex.id} style={styles.infoListCard} padding={spacing.md}>
-            <View style={styles.infoListRow}>
-              <View style={{ flex: 1, paddingRight: spacing.sm }}>
-                <Text style={styles.infoListTitle}>{ex.name}</Text>
-                <Text style={styles.infoListSub}>
-                  {ex.typeTag} • {ex.context}
-                </Text>
-              </View>
-              <Badge text={ex.badge} variant={ex.isOngoing ? 'success' : 'neutral'} />
-            </View>
-          </Card>
-        ))
-      )}
+        ) : (
+          upcomingExams.map((ex, idx) => {
+            const isLast = idx === upcomingExams.length - 1;
+            return (
+              <TouchableOpacity
+                key={ex.id}
+                style={[styles.groupedRow, styles.infoListRow, !isLast && styles.groupedRowBorder]}
+                activeOpacity={0.75}
+                onPress={() => navigation.navigate('FacultyExamDuties')}
+              >
+                <View style={styles.infoListIconBox}>
+                  <Cms3DIcon name="create-exam" size={20} />
+                </View>
+                <View style={{ flex: 1, paddingRight: spacing.sm }}>
+                  <Text style={styles.infoListTitle}>{ex.name}</Text>
+                  <Text style={styles.infoListSub}>
+                    {ex.typeTag} • {ex.context}
+                  </Text>
+                </View>
+                <Badge text={ex.badge} variant={ex.isOngoing ? 'success' : 'neutral'} />
+              </TouchableOpacity>
+            );
+          })
+        )}
+        <TouchableOpacity
+          style={styles.cardFooterBtn}
+          onPress={() => navigation.navigate('FacultyExamDuties')}
+        >
+          <Text style={styles.linkText}>View Exam Duties</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.primary} />
+        </TouchableOpacity>
+      </Card>
 
       <AcademicContextModal
         visible={contextModalVisible}
@@ -1242,13 +1310,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarCircle: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryDark,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: 52,
+    height: 52,
+    borderRadius: borderRadius.full,
+  },
+  avatarInitials: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.white,
   },
   bannerInfo: {
     flex: 1,
@@ -1256,65 +1337,37 @@ const styles = StyleSheet.create({
   greetingText: {
     fontSize: 12,
     color: colors.primaryLight,
+    fontWeight: '500',
   },
   facultyName: {
     ...typography.title,
+    fontSize: 18,
     color: colors.white,
-    fontWeight: '700',
+    fontWeight: '800',
+    marginTop: 1,
   },
   roleMeta: {
     fontSize: 12,
-    color: colors.primaryLight,
+    color: 'rgba(255,255,255,0.86)',
     marginTop: 2,
-  },
-  bellBtn: {
-    padding: spacing.xs,
-    position: 'relative',
-  },
-  dotBadge: {
-    position: 'absolute',
-    right: 4,
-    top: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
-  },
-  bannerFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-    marginTop: spacing.md,
+    fontWeight: '500',
   },
   contextPill: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primaryDark,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
+    gap: 8,
+    marginTop: spacing.md,
+    backgroundColor: 'rgba(15, 23, 42, 0.25)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    paddingVertical: 9,
+    paddingHorizontal: spacing.sm + 4,
     borderRadius: borderRadius.md,
   },
   contextPillText: {
     flex: 1,
     color: colors.white,
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  syncPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: borderRadius.md,
-  },
-  syncPillText: {
-    color: colors.white,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   sectionHeader: {
@@ -1347,11 +1400,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginBottom: spacing.sm,
+    gap: spacing.xs,
   },
-  actionCard: {
+  actionTile: {
     width: '48.6%',
-    marginVertical: 5,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm + 4,
+  },
+  groupedRow: {
+    paddingVertical: spacing.sm + 2,
+  },
+  groupedRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   actionIconBox: {
     width: 38,
@@ -1439,22 +1503,22 @@ const styles = StyleSheet.create({
   chipsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
     gap: spacing.xs,
     marginTop: spacing.xs,
   },
   metricChip: {
-    width: '31%',
+    width: '31.5%',
     backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
-    paddingVertical: spacing.xs + 2,
+    paddingVertical: spacing.xs + 3,
     paddingHorizontal: spacing.xs,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
   },
   metricChipWide: {
-    width: '31.5%',
+    flex: 1,
+    minWidth: '30%',
     backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
     paddingVertical: spacing.xs + 3,
@@ -1561,6 +1625,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  infoListIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   infoListTitle: {
     fontSize: 14,

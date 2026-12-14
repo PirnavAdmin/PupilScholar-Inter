@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import Card from '../../../components/Card';
@@ -38,6 +39,7 @@ const formatSize = (bytes) => {
 };
 
 export default function FacultyQuestionPapersScreen() {
+  const insets = useSafeAreaInsets();
   const { selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
   const [papers, setPapers] = useState([]);
   const [search, setSearch] = useState('');
@@ -155,115 +157,129 @@ export default function FacultyQuestionPapersScreen() {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[
+        styles.container,
+        { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+      ]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <View style={styles.kpiGrid}>
-        <KpiStatCard title="Question Papers" value={stats.total} subtitle="Archived sets" icon="document-text-outline" color={colors.primary} />
-        <KpiStatCard title="PDF Files" value={stats.fileCount} subtitle="Downloadable PDFs" icon="folder-open-outline" color={colors.secondary} />
-        <KpiStatCard title="Subjects" value={stats.subjects} subtitle="Covered subjects" icon="book-outline" color={colors.success} />
-        <KpiStatCard title="Exam Types" value={stats.categories} subtitle="Categories" icon="pricetag-outline" color={colors.warning} />
+        <KpiStatCard title="Question Papers" value={stats.total} subtitle="Archived sets" icon="document-text-outline" icon3d="create-exam" color={colors.primary} />
+        <KpiStatCard title="PDF Files" value={stats.fileCount} subtitle="Downloadable PDFs" icon="folder-open-outline" icon3d="certificates" color={colors.secondary} />
+        <KpiStatCard title="Subjects" value={stats.subjects} subtitle="Covered subjects" icon="book-outline" icon3d="subjects" color={colors.success} />
+        <KpiStatCard title="Exam Types" value={stats.categories} subtitle="Categories" icon="pricetag-outline" icon3d="total-groups" color={colors.warning} />
       </View>
 
-      <View style={styles.searchBox}>
-        <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search exam, subject, group, year..."
-          placeholderTextColor={colors.textMuted}
-        />
-      </View>
-
-      {categories.length > 1 && (
-        <View style={styles.chipWrap}>
-          {categories.map((cat) => {
-            const active = categoryFilter === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setCategoryFilter(cat)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
-              </TouchableOpacity>
-            );
-          })}
+      {/* Unified Filter Card */}
+      <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+        <View style={[styles.searchBox, categories.length <= 1 && { marginBottom: 0 }]}>
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search exam, subject, group, year..."
+            placeholderTextColor={colors.textMuted}
+          />
         </View>
-      )}
 
-      {loading ? (
-        <Card style={styles.centerBox}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.mutedText}>Loading question papers...</Text>
-        </Card>
-      ) : filtered.length === 0 ? (
-        <Card style={styles.centerBox}>
-          <Ionicons name="document-text-outline" size={34} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>No Question Papers Found</Text>
-          <Text style={styles.mutedText}>
-            No previous-year question papers match your current filters.
-          </Text>
-        </Card>
-      ) : (
-        filtered.map((paper, idx) => {
-          const files = Array.isArray(paper.files) ? paper.files : [];
-          return (
-            <Card key={paper.id || paper.paperRecordId || idx} style={styles.paperCard}>
-              <View style={styles.cardHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.examCode}>
-                    {paper.examinationCode || paper.examCategory || 'Exam Paper'}
-                    {paper.examinationYear ? ` • ${paper.examinationYear}` : ''}
-                  </Text>
-                  <Text style={styles.examName}>{paper.examinationName || paper.subjectName}</Text>
+        {categories.length > 1 && (
+          <View style={[styles.chipWrap, { marginBottom: 0 }]}>
+            {categories.map((cat) => {
+              const active = categoryFilter === cat;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setCategoryFilter(cat)}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+      </Card>
+
+      {/* Unified Question Papers Repository Card */}
+      <Card padding={spacing.md}>
+        <Text style={styles.sectionTitle}>Question Papers ({filtered.length})</Text>
+        {loading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.mutedText}>Loading question papers...</Text>
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.centerBox}>
+            <Ionicons name="document-text-outline" size={34} color={colors.textMuted} />
+            <Text style={styles.emptyTitle}>No Question Papers Found</Text>
+            <Text style={styles.mutedText}>
+              No previous-year question papers match your current filters.
+            </Text>
+          </View>
+        ) : (
+          filtered.map((paper, idx) => {
+            const files = Array.isArray(paper.files) ? paper.files : [];
+            const isLast = idx === filtered.length - 1;
+            return (
+              <View
+                key={paper.id || paper.paperRecordId || idx}
+                style={[styles.paperRow, !isLast && styles.paperDivider]}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.examCode}>
+                      {paper.examinationCode || paper.examCategory || 'Exam Paper'}
+                      {paper.examinationYear ? ` • ${paper.examinationYear}` : ''}
+                    </Text>
+                    <Text style={styles.examName}>{paper.examinationName || paper.subjectName}</Text>
+                  </View>
+                  <Badge text={paper.status || 'Active'} variant="info" />
                 </View>
-                <Badge text={paper.status || 'Active'} variant="info" />
-              </View>
 
-              <Text style={styles.subjectLine}>
-                {paper.subjectName}
-                {paper.subjectCode ? ` (${paper.subjectCode})` : ''}
-              </Text>
-              <Text style={styles.metaText}>
-                {[
-                  paper.groupName,
-                  Array.isArray(paper.programNames) ? paper.programNames.join(', ') : '',
-                  Array.isArray(paper.academicLevelNames) ? paper.academicLevelNames.join(', ') : '',
-                ]
-                  .filter(Boolean)
-                  .join(' • ') || 'General Question Paper'}
-              </Text>
+                <Text style={styles.subjectLine}>
+                  {paper.subjectName}
+                  {paper.subjectCode ? ` (${paper.subjectCode})` : ''}
+                </Text>
+                <Text style={styles.metaText}>
+                  {[
+                    paper.groupName,
+                    Array.isArray(paper.programNames) ? paper.programNames.join(', ') : '',
+                    Array.isArray(paper.academicLevelNames) ? paper.academicLevelNames.join(', ') : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'General Question Paper'}
+                </Text>
 
-              {files.length > 0 && (
-                <View style={styles.filesList}>
-                  {files.map((f, fi) => (
-                    <View key={f.id || f.fileId || fi} style={styles.fileRow}>
-                      <Ionicons name="document-attach-outline" size={16} color={colors.primary} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.fileName} numberOfLines={1}>
-                          {f.fileName || f.originalName || `Paper_${fi + 1}.pdf`}
-                        </Text>
-                        {f.fileSize ? (
-                          <Text style={styles.fileSize}>{formatSize(f.fileSize)}</Text>
-                        ) : null}
+                {files.length > 0 && (
+                  <View style={styles.filesList}>
+                    {files.map((f, fi) => (
+                      <View key={f.id || f.fileId || fi} style={styles.fileRow}>
+                        <Ionicons name="document-attach-outline" size={16} color={colors.primary} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fileName} numberOfLines={1}>
+                            {f.fileName || f.originalName || `Paper_${fi + 1}.pdf`}
+                          </Text>
+                          {f.fileSize ? (
+                            <Text style={styles.fileSize}>{formatSize(f.fileSize)}</Text>
+                          ) : null}
+                        </View>
+                        <TouchableOpacity style={styles.fileBtn} onPress={() => handleOpenPdf(f)}>
+                          <Ionicons name="download-outline" size={14} color={colors.primary} />
+                          <Text style={styles.fileBtnText}>Open</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.fileBtn} onPress={() => handleSharePaper(paper, f)}>
+                          <Ionicons name="share-social-outline" size={14} color={colors.secondary} />
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity style={styles.fileBtn} onPress={() => handleOpenPdf(f)}>
-                        <Ionicons name="download-outline" size={14} color={colors.primary} />
-                        <Text style={styles.fileBtnText}>Open</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.fileBtn} onPress={() => handleSharePaper(paper, f)}>
-                        <Ionicons name="share-social-outline" size={14} color={colors.secondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </Card>
-          );
-        })
-      )}
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })
+        )}
+      </Card>
     </ScrollView>
   );
 }
@@ -281,12 +297,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: borderRadius.md,
     paddingHorizontal: spacing.md,
-    height: 46,
+    height: 44,
     marginBottom: spacing.sm,
   },
   searchInput: { flex: 1, ...typography.body, color: colors.text },
@@ -295,10 +311,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 4,
     paddingVertical: 6,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
+  sectionTitle: { ...typography.title, fontSize: 16, marginBottom: spacing.xs },
+  paperRow: { paddingVertical: spacing.sm + 4 },
+  paperDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
   chipTextActive: { color: colors.white },

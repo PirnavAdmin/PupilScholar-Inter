@@ -10,12 +10,15 @@ import {
   SafeAreaView,
   Alert,
   Share,
+  Linking,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -31,6 +34,7 @@ function monthLabel(slip) {
 }
 
 export default function FacultyPayslipsScreen() {
+  const insets = useSafeAreaInsets();
   const { profile } = useFaculty();
   const [payslips, setPayslips] = useState([]);
   const [selectedYear, setSelectedYear] = useState('ALL');
@@ -70,6 +74,18 @@ export default function FacultyPayslipsScreen() {
       Alert.alert('Error', err.message || 'Could not load payslips.');
     }
   }, [profile?.employeeId, profile?.staffId, profile?.id]);
+
+  const handleDownloadPdf = (slip) => {
+    const id = slip?.payslipId ?? slip?.id;
+    const url = facultyApi.getPayslipPdfUrl(id);
+    if (!url) {
+      Alert.alert('Unavailable', 'No payslip PDF is available for download yet.');
+      return;
+    }
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Cannot Open', 'Unable to open payslip PDF on this device.')
+    );
+  };
 
   const handleSharePayslip = async (slip) => {
     if (!slip) return;
@@ -120,7 +136,10 @@ export default function FacultyPayslipsScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.yearRow}>
@@ -140,7 +159,10 @@ export default function FacultyPayslipsScreen() {
 
         <Card style={styles.heroCard} padding={spacing.md}>
           <View style={styles.heroHead}>
-            <Text style={styles.heroTitle}>Latest Payslip</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Cms3DIcon name="payroll" size={24} />
+              <Text style={styles.heroTitle}>Current Payslip</Text>
+            </View>
             <Badge text={current ? `${monthLabel(current)} • ${current.payslipStatus || 'Processed'}` : 'No Record'} variant="info" />
           </View>
 
@@ -155,38 +177,75 @@ export default function FacultyPayslipsScreen() {
           <View style={styles.salaryGrid}>
             <View style={styles.salaryBox}>
               <Text style={styles.salaryLbl}>Gross</Text>
-              <Text style={styles.salaryVal}>{fmtInr(current?.grossSalary)}</Text>
+              <Text style={styles.salaryVal} numberOfLines={1} adjustsFontSizeToFit>
+                {fmtInr(current?.grossSalary)}
+              </Text>
             </View>
             <View style={styles.salaryBox}>
               <Text style={styles.salaryLbl}>Deductions</Text>
-              <Text style={[styles.salaryVal, { color: colors.danger }]}>{fmtInr(current?.totalDeductions)}</Text>
+              <Text style={[styles.salaryVal, { color: colors.danger }]} numberOfLines={1} adjustsFontSizeToFit>
+                {fmtInr(current?.totalDeductions)}
+              </Text>
             </View>
             <View style={styles.salaryBox}>
               <Text style={styles.salaryLbl}>Net Pay</Text>
-              <Text style={[styles.salaryVal, { color: colors.success }]}>{fmtInr(current?.netSalary)}</Text>
+              <Text style={[styles.salaryVal, { color: colors.success }]} numberOfLines={1} adjustsFontSizeToFit>
+                {fmtInr(current?.netSalary)}
+              </Text>
             </View>
           </View>
 
           {current && (
-            <View style={{ flexDirection: 'row', gap: spacing.xs }}>
-              <Button title="View Breakdown" variant="primary" style={{ flex: 1 }} onPress={() => setViewingSlip(current)} />
-              <Button title="Share Slip" variant="outline" style={{ flex: 1 }} onPress={() => handleSharePayslip(current)} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+              <Button title="View Breakdown" variant="primary" style={{ flex: 1, minWidth: '30%' }} onPress={() => setViewingSlip(current)} />
+              <Button title="Download PDF" variant="secondary" style={{ flex: 1, minWidth: '30%' }} onPress={() => handleDownloadPdf(current)} />
+              <Button title="Share" variant="outline" style={{ minWidth: 84 }} onPress={() => handleSharePayslip(current)} />
             </View>
           )}
         </Card>
 
-        <Text style={styles.sectionTitle}>Past Payslips ({past.length})</Text>
-        {past.map((p) => (
-          <Card key={p.payslipId} style={styles.pastCard} padding={spacing.md} onPress={() => setViewingSlip(p)}>
-            <View style={styles.pastRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pastMonth}>{monthLabel(p)}</Text>
-                <Text style={styles.pastNet}>Net Pay: {fmtInr(p.netSalary)}</Text>
-              </View>
-              <Badge text={p.payslipStatus || 'Processed'} variant="success" />
-            </View>
-          </Card>
-        ))}
+        {/* Unified Past Payslips Card */}
+        <Card padding={spacing.md}>
+          <Text style={[styles.sectionTitle, { marginBottom: spacing.xs }]}>
+            Past Payslips ({past.length})
+          </Text>
+          {past.length === 0 ? (
+            <Text style={styles.metaLine}>
+              No Payslips Yet for the selected filter.
+            </Text>
+          ) : (
+            past.map((p, idx) => {
+              const isLast = idx === past.length - 1;
+              return (
+                <TouchableOpacity
+                  key={p.payslipId}
+                  style={[styles.pastRow, styles.pastItemRow, !isLast && styles.pastDivider]}
+                  activeOpacity={0.75}
+                  onPress={() => setViewingSlip(p)}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pastMonth}>{monthLabel(p)}</Text>
+                    <Text style={styles.pastNet}>Net Pay: {fmtInr(p.netSalary)}</Text>
+                  </View>
+                  <Badge text={p.payslipStatus || 'Processed'} variant="success" />
+                  <TouchableOpacity
+                    style={{ marginLeft: 8, padding: 6, borderRadius: borderRadius.sm, backgroundColor: colors.primaryLight }}
+                    onPress={() => handleDownloadPdf(p)}
+                    accessibilityLabel="Download PDF"
+                  >
+                    <Ionicons name="download-outline" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={colors.textMuted}
+                    style={{ marginLeft: 4 }}
+                  />
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       <Modal visible={Boolean(viewingSlip)} transparent animationType="slide" onRequestClose={() => setViewingSlip(null)}>
@@ -237,12 +296,20 @@ export default function FacultyPayslipsScreen() {
                 <Text style={styles.netValue}>{fmtInr(viewingSlip?.netSalary)}</Text>
               </Card>
 
-              <Button
-                title="Share Payslip Summary"
-                variant="outline"
-                style={{ marginTop: spacing.md }}
-                onPress={() => handleSharePayslip(viewingSlip)}
-              />
+              <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: spacing.md }}>
+                <Button
+                  title="Download PDF"
+                  variant="primary"
+                  style={{ flex: 1 }}
+                  onPress={() => handleDownloadPdf(viewingSlip)}
+                />
+                <Button
+                  title="Share Summary"
+                  variant="outline"
+                  style={{ flex: 1 }}
+                  onPress={() => handleSharePayslip(viewingSlip)}
+                />
+              </View>
             </ScrollView>
           </SafeAreaView>
         </View>
@@ -270,14 +337,15 @@ const styles = StyleSheet.create({
   metaLine: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.sm },
   yearTextActive: { color: colors.white },
   heroCard: { marginBottom: spacing.md },
-  heroHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+  heroHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
   heroTitle: { ...typography.title, fontSize: 17 },
   salaryGrid: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   salaryBox: { flex: 1, backgroundColor: colors.surface, padding: spacing.sm, borderRadius: borderRadius.sm, alignItems: 'center' },
   salaryLbl: { ...typography.caption },
   salaryVal: { fontSize: 14, fontWeight: '700', color: colors.text, marginTop: 2 },
   sectionTitle: { ...typography.title, fontSize: 16, marginBottom: spacing.xs },
-  pastCard: { marginBottom: spacing.xs + 2 },
+  pastItemRow: { paddingVertical: spacing.sm + 2 },
+  pastDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   pastRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pastMonth: { fontSize: 15, fontWeight: '700', color: colors.text },
   pastNet: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
