@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { accountantApi } from '../services/accountantApi';
@@ -157,6 +158,7 @@ function FeeSections({ data, activeTab, onTabChange, showAll, onToggleAll }) {
   const [hasMoreTabs, setHasMoreTabs] = useState(true);
   const selected = FEE_TABS.find(([key]) => key === activeTab) || FEE_TABS[0];
   const rows = rowsFrom(get(data, selected[0]), selected[3]);
+  const sectionError = get(get(data, 'errors'), selected[0]);
   const syncTabOverflow = (offset = scrollOffset.current) => {
     const canScroll = contentWidth.current > viewportWidth.current + 2;
     const hasMore = canScroll && offset + viewportWidth.current < contentWidth.current - 8;
@@ -200,7 +202,8 @@ function FeeSections({ data, activeTab, onTabChange, showAll, onToggleAll }) {
         <Ionicons name="chevron-back" size={16} color={colors.primary} /><Text style={styles.feeScrollHintText}>Back</Text>
       </Pressable>}
     </View>
-    <DataSection title={selected[1]} subtitle={`Showing ${showAll ? 'all' : 'up to 3'} ${selected[1].toLowerCase()} records`} rows={rows} empty={`No ${selected[1].toLowerCase()} records were returned.`} maxRows={showAll ? Infinity : 3} onViewAll={onToggleAll} expanded={showAll} />
+    {!!sectionError && <Notice text={`${selected[1]} unavailable: ${String(sectionError)}`} />}
+    <DataSection title={selected[1]} subtitle={`Showing ${showAll ? 'all' : 'up to 3'} ${selected[1].toLowerCase()} records`} rows={rows} empty={sectionError ? `${selected[1]} could not be loaded.` : `No ${selected[1].toLowerCase()} records were returned.`} maxRows={showAll ? Infinity : 3} onViewAll={onToggleAll} expanded={showAll} />
   </>;
 }
 
@@ -220,7 +223,7 @@ export default function AccountantModuleScreen({ route, navigation }) {
   const [showAllFeeRows, setShowAllFeeRows] = useState(false);
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const load = useCallback(async () => {
-    setState({ loading: true, error: '', data: null });
+    setState(current => ({ ...current, loading: true, error: '' }));
     try {
       const params = route.name === 'AccountantPayroll'
         ? { month: period.month, year: period.year, payrollMonth: period.month, payrollYear: period.year, ...(payrollTab === 'staff' ? { scope: 'staff' } : {}) }
@@ -228,10 +231,10 @@ export default function AccountantModuleScreen({ route, navigation }) {
       const data = route.name === 'AccountantPayroll' ? await accountantApi.payroll(params, payrollTab) : await module[3]();
       setState({ loading: false, error: '', data });
     } catch (error) {
-      setState({ loading: false, error: error.message || 'Could not load this screen.', data: null });
+      setState(current => ({ ...current, loading: false, error: error.message || 'Could not load this screen.' }));
     }
   }, [module, route.name, period.month, period.year, payrollTab]);
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
   const errors = useMemo(() => get(state.data, 'errors') || {}, [state.data]);
   const payrollSummary = get(state.data, 'summary') || {};
   const payrollRows = rowsFrom(get(state.data, 'payslips'), rowKeys.payslips);
