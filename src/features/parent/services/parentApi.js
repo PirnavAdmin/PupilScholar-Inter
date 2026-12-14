@@ -184,8 +184,17 @@ export const parentApi = {
   getStaffDirectory: () =>
     liveRequest(() => apiClient.get('v1/staff/dropdown')),
 
-  getNotifications: () =>
-    liveRequest(() => apiClient.get('v1/super-admin/notifications')),
+  getNotifications: async () => {
+    try {
+      return await liveRequest(() => apiClient.get('v1/super-admin/notifications'));
+    } catch {
+      try {
+        return await liveRequest(() => apiClient.get('v1/dashboard/notices'));
+      } catch {
+        return { data: [], raw: [] };
+      }
+    }
+  },
 
   markNotificationRead: (id) =>
     liveRequest(() =>

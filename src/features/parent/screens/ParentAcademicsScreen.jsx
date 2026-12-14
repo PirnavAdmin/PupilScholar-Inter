@@ -17,7 +17,7 @@ import ActiveChildBanner from '../components/ActiveChildBanner';
 import ParentKpiCard from '../components/ParentKpiCard';
 import ParentSheetModal from '../components/ParentSheetModal';
 
-export default function ParentAcademicsScreen() {
+export default function ParentAcademicsScreen({ navigation }) {
   const {
     child,
     results,
@@ -238,7 +238,14 @@ export default function ParentAcademicsScreen() {
         </View>
       ) : (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Enrolled Curriculum Subjects</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
+            <Text style={[styles.cardTitle, { marginBottom: 0 }]}>Enrolled Curriculum Subjects</Text>
+            {navigation ? (
+              <TouchableOpacity onPress={() => navigation.navigate('ParentSyllabus')}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>Full Syllabus & Progress</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
           {!curriculumSubjects || curriculumSubjects.length === 0 ? (
             <Text style={styles.emptyText}>No subjects returned for the active academic group.</Text>
           ) : (

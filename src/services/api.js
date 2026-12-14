@@ -147,6 +147,33 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
   if (value.includes('WARDEN')) return 'WARDEN';
+  if (
+    value === 'CANTEEN_MANAGER' ||
+    value === 'CANTEENMANAGER' ||
+    value.includes('CANTEEN_MANAGER') ||
+    value === 'CANTEEN_ADMIN' ||
+    value === 'CANTEENADMIN' ||
+    value.includes('CANTEEN_ADMIN')
+  ) {
+    return 'CANTEEN_MANAGER';
+  }
+  if (value.includes('CASHIER')) {
+    return 'CASHIER';
+  }
+  const compact = value.replace(/_/g, '');
+  if (
+    value.includes('CANTEEN_STAFF') ||
+    compact.includes('CANTEENSTAFF') ||
+    value.includes('KITCHEN') ||
+    value.includes('CHEF') ||
+    value === 'COOK' ||
+    value.includes('CANTEEN_COOK')
+  ) {
+    return 'CANTEEN_STAFF';
+  }
+  if (value.includes('INVENTORY') || value === 'STORE_MANAGER' || value === 'STOREKEEPER') {
+    return 'INVENTORY';
+  }
   if (value.includes('PARENT') || value.includes('GUARDIAN')) return 'PARENT';
   if (value.includes('PRINCIPAL')) return 'PRINCIPAL';
   if (
@@ -173,6 +200,9 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
   }
   if (value.includes('FACULTY') || value.includes('TEACHER') || value.includes('STAFF')) {
     return 'FACULTY';
+  }
+  if (value === 'SUPER_ADMIN' || compact === 'SUPERADMIN' || value.includes('SUPER_ADMIN')) {
+    return 'SUPER_ADMIN';
   }
   if (value.includes('ADMIN')) return 'ADMIN';
   return 'STUDENT';
@@ -219,6 +249,25 @@ export const authApi = {
         payload.data?.accessToken;
 
       const rawUser = payload.user || payload.User || payload.data?.user || {};
+      const roleTokens = [
+        rawUser.roleType,
+        rawUser.RoleType,
+        rawUser.designation,
+        rawUser.Designation,
+        rawUser.designationName,
+        rawUser.portalRole,
+        rawUser.staffType,
+        rawUser.userRole,
+        rawUser.role,
+        rawUser.Role,
+        payload.roleType,
+        payload.role,
+        payload.Role,
+        ...(Array.isArray(rawUser.roles) ? rawUser.roles.map((r) => (typeof r === 'string' ? r : r?.code || r?.name || r?.role || r?.roleName)) : []),
+        ...(Array.isArray(rawUser.roleCodes) ? rawUser.roleCodes : []),
+        ...(Array.isArray(payload.roles) ? payload.roles.map((r) => (typeof r === 'string' ? r : r?.code || r?.name || r?.role || r?.roleName)) : []),
+      ].filter((v) => typeof v === 'string' && v.trim());
+
       const backendRoleCandidate =
         rawUser.role ||
         rawUser.Role ||
@@ -230,7 +279,28 @@ export const authApi = {
         payload.Role ||
         (Array.isArray(payload.roles) ? payload.roles[0] : '') ||
         selectedRole;
-      const resolvedRole = normalizeUserRole(backendRoleCandidate, selectedRole);
+
+      const specificRoleMatch =
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'SUPER_ADMIN') ||
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CANTEEN_MANAGER') ||
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CASHIER') ||
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CANTEEN_STAFF');
+
+      let resolvedRole = specificRoleMatch
+        ? normalizeUserRole(specificRoleMatch, selectedRole)
+        : normalizeUserRole(backendRoleCandidate, selectedRole);
+
+      const deptLower = String(
+        rawUser.department || rawUser.Department || rawUser.departmentName || ''
+      )
+        .trim()
+        .toLowerCase();
+      if (
+        (resolvedRole === 'FACULTY' || resolvedRole === 'STUDENT') &&
+        (deptLower === 'canteen' || deptLower === 'kitchen' || deptLower.includes('canteen'))
+      ) {
+        resolvedRole = 'CANTEEN_STAFF';
+      }
 
       if (!token) {
         throw new Error(payload.message || payload.Message || 'No access token returned');
