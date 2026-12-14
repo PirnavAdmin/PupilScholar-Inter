@@ -36,7 +36,7 @@ const ROLE_DRAWER_MAP = {
   PRINCIPAL: 'PrincipalPortal',
   EXAM_CELL: 'ExamCellPortal',
   STUDENT: 'MainDrawer',
-  ADMIN: 'MainDrawer',
+  ADMIN: 'AdminPortal',
 };
 
 /**

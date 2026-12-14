@@ -147,6 +147,9 @@ export function normalizeUserRole(rawRole, fallbackRole = 'STUDENT') {
   if (value.includes('DRIVER')) return 'DRIVER';
   if (value.includes('TRANSPORT')) return 'TRANSPORT_MANAGER';
   if (value.includes('WARDEN')) return 'WARDEN';
+
+  if (value.includes('ACCOUNTANT') || value.includes('ACCOUNTING') || value.includes('ACCOUNTS')) return 'ACCOUNTANT';
+
   if (
     value === 'CANTEEN_MANAGER' ||
     value === 'CANTEENMANAGER' ||
@@ -252,6 +255,8 @@ export const authApi = {
       const roleTokens = [
         rawUser.roleType,
         rawUser.RoleType,
+        rawUser.roleName,
+        rawUser.RoleName,
         rawUser.designation,
         rawUser.Designation,
         rawUser.designationName,
@@ -271,6 +276,14 @@ export const authApi = {
       const backendRoleCandidate =
         rawUser.role ||
         rawUser.Role ||
+        rawUser.roleName ||
+        rawUser.RoleName ||
+        rawUser.roleType ||
+        rawUser.RoleType ||
+        rawUser.designation ||
+        rawUser.Designation ||
+        rawUser.designationName ||
+        rawUser.DesignationName ||
         rawUser.userRole ||
         rawUser.staffType ||
         rawUser.portalRole ||
@@ -284,7 +297,9 @@ export const authApi = {
         roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'SUPER_ADMIN') ||
         roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CANTEEN_MANAGER') ||
         roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CASHIER') ||
-        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CANTEEN_STAFF');
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'CANTEEN_STAFF') ||
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) === 'ADMIN') ||
+        roleTokens.find((tok) => normalizeUserRole(tok, selectedRole) !== 'STUDENT');
 
       let resolvedRole = specificRoleMatch
         ? normalizeUserRole(specificRoleMatch, selectedRole)

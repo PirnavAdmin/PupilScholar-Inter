@@ -90,6 +90,8 @@ import CampusCanteenScreen from '../features/canteen/screens/CampusCanteenScreen
 
 // Warden / Hostel Portal
 import WardenNavigator from './WardenNavigator';
+import AccountantNavigator from './AccountantNavigator';
+import AdminNavigator from './AdminNavigator';
 import { WardenProvider } from '../features/warden/context/WardenContext';
 import WardenAllocationsScreen from '../features/warden/screens/WardenAllocationsScreen';
 import WardenTransfersScreen from '../features/warden/screens/WardenTransfersScreen';
@@ -976,10 +978,16 @@ export default function StackNavigator({
         <Stack.Screen name="PrincipalPortal" options={{ headerShown: false }}>
           {() => <PrincipalPortalStack onLogout={onLogout} />}
         </Stack.Screen>
+      ) : userRole === 'ADMIN' ? (
+        <Stack.Screen name="AdminPortal" component={AdminNavigator} options={{ headerShown: false }} />
       ) : userRole === 'WARDEN' ? (
         <Stack.Screen name="WardenPortal" options={{ headerShown: false }}>
           {() => <WardenPortalStack onLogout={onLogout} />}
         </Stack.Screen>
+
+      ) : userRole === 'ACCOUNTANT' ? (
+        <Stack.Screen name="AccountantPortal" component={AccountantNavigator} options={{ headerShown: false }} />
+
       ) : userRole === 'INVENTORY' ? (
         <Stack.Screen name="InventoryPortal" options={{ headerShown: false }}>
           {() => <InventoryPortalStack onLogout={onLogout} />}
