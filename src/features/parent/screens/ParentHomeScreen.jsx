@@ -71,6 +71,7 @@ export default function ParentHomeScreen({ navigation }) {
 
   const quickActions = [
     { label: 'Pay Fee', icon: 'card-outline', color: colors.success, onPress: () => navigation.navigate('ParentPayFee') },
+    { label: 'Syllabus', icon: 'book-outline', color: '#4F46E5', onPress: () => navigation.navigate('ParentSyllabus') },
     { label: 'Hall Ticket', icon: 'document-text-outline', color: colors.primary, onPress: () => navigation.navigate('ParentExaminations') },
     { label: 'Documents', icon: 'folder-open-outline', color: colors.secondary, onPress: () => navigation.navigate('ParentDocuments') },
     { label: 'Timetable', icon: 'calendar-outline', color: '#7C3AED', onPress: () => navigation.navigate('ParentTimetable') },

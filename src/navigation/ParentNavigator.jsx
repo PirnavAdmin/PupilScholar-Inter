@@ -40,6 +40,7 @@ const DRAWER_GROUPS = [
     items: [
       { label: 'Attendance', icon: 'checkmark-circle-outline', route: 'AttendanceTab', isTab: true },
       { label: 'Academics & Results', icon: 'school-outline', route: 'AcademicsTab', isTab: true },
+      { label: 'Child Syllabus', icon: 'book-outline', route: 'ParentSyllabus', isTab: false },
       { label: 'Examinations & Hall Ticket', icon: 'document-text-outline', route: 'ParentExaminations', isTab: false },
       { label: 'Class Timetable', icon: 'calendar-outline', route: 'ParentTimetable', isTab: false },
     ],

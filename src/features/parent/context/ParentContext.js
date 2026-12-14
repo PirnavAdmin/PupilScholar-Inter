@@ -295,9 +295,17 @@ export function normalizeChildRecord(raw, extra = {}) {
     group,
     programme: raw.programName || (group !== '--' ? `${group} Program` : '--'),
     section: section.startsWith('Section') || section === '--' ? section : `Section ${section}`,
-    sectionId: raw.sectionId ?? extra.sectionId ?? null,
-    groupId: raw.groupId ?? extra.groupId ?? null,
-    campusId: raw.campusId ?? extra.campusId ?? null,
+    sectionId: raw.sectionId ?? raw.SectionId ?? extra.sectionId ?? null,
+    groupId: raw.groupId ?? raw.GroupId ?? extra.groupId ?? null,
+    campusId: raw.campusId ?? raw.CampusId ?? extra.campusId ?? null,
+    boardId: raw.boardId ?? raw.BoardId ?? extra.boardId ?? null,
+    academicYearId: raw.academicYearId ?? raw.AcademicYearId ?? extra.academicYearId ?? null,
+    academicLevelId: raw.academicLevelId ?? raw.AcademicLevelId ?? extra.academicLevelId ?? null,
+    programId: raw.programId ?? raw.ProgramId ?? extra.programId ?? null,
+    academicLevelName: raw.academicLevelName ?? raw.AcademicLevelName ?? raw.levelName ?? '',
+    groupName: raw.groupName ?? raw.GroupName ?? raw.className ?? '',
+    programName: raw.programName ?? raw.ProgramName ?? '',
+    subjects: raw.subjects ?? raw.Subjects ?? raw.studentSubjects ?? raw.enrolledSubjects ?? extra.subjects ?? null,
     level: raw.academicLevelName || raw.levelName || '--',
     department: raw.departmentName || group,
     semester: raw.semesterName || raw.semester || '--',
@@ -559,12 +567,17 @@ export function ParentProvider({ children }) {
     return rawChildren.map((base) => {
       const detail = detailedMap[base.id];
       const merged = detail ? normalizeChildRecord({ ...base.raw, ...detail }, base) : base;
+      const resolvedAcademicYearId =
+        merged?.academicYearId ?? selectedYear?.academicYearId ?? selectedYear?.id ?? null;
+      const mergedWithScope = merged
+        ? { ...merged, academicYearId: resolvedAcademicYearId }
+        : merged;
       const att = transformAttendanceOverview(attendanceMap[base.id]);
       const subjectRecords = transformSubjectAttendance(subjectAttendanceMap[base.id]);
-      const fee = transformFeeDetails(feeMap[base.id], merged);
+      const fee = transformFeeDetails(feeMap[base.id], mergedWithScope);
       const academics = deriveAcademicsSummary(detail || base.raw, resultsMap[base.id], marksMap[base.id]);
       return {
-        ...merged,
+        ...mergedWithScope,
         attendance: {
           ...att,
           overall: att.totalWorkingDays > 0 ? att.overall : base.raw?.attendancePercentage ?? att.overall,

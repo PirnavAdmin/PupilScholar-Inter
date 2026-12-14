@@ -68,6 +68,7 @@ import ParentAnnouncementsScreen from '../features/parent/screens/ParentAnnounce
 import ParentDocumentsScreen from '../features/parent/screens/ParentDocumentsScreen';
 import ParentNotificationsScreen from '../features/parent/screens/ParentNotificationsScreen';
 import ParentSettingsScreen from '../features/parent/screens/ParentSettingsScreen';
+import ParentSyllabusScreen from '../features/parent/screens/ParentSyllabusScreen';
 
 // Exam Cell Portal
 import ExamCellNavigator from './ExamCellNavigator';
@@ -98,6 +99,76 @@ import WardenMyLeavesScreen from '../features/warden/screens/WardenMyLeavesScree
 import WardenHolidaysScreen from '../features/warden/screens/WardenHolidaysScreen';
 import WardenReimbursementsScreen from '../features/warden/screens/WardenReimbursementsScreen';
 
+// Inventory Manager Portal
+import InventoryNavigator from './InventoryNavigator';
+import { InventoryProvider } from '../features/inventory/context/InventoryContext';
+import InventorySuppliersScreen from '../features/inventory/screens/InventorySuppliersScreen';
+import InventoryCategoriesScreen from '../features/inventory/screens/InventoryCategoriesScreen';
+import InventoryOrdersScreen from '../features/inventory/screens/InventoryOrdersScreen';
+import InventoryReturnsScreen from '../features/inventory/screens/InventoryReturnsScreen';
+import InventoryReportsScreen from '../features/inventory/screens/InventoryReportsScreen';
+import InventoryNotificationsScreen from '../features/inventory/screens/InventoryNotificationsScreen';
+import InventoryLeaveScreen from '../features/inventory/screens/InventoryLeaveScreen';
+import InventoryPayslipsScreen from '../features/inventory/screens/InventoryPayslipsScreen';
+import InventorySettingsScreen from '../features/inventory/screens/InventorySettingsScreen';
+
+// Canteen Manager Portal
+import CanteenManagerNavigator from './CanteenManagerNavigator';
+import { CanteenManagerProvider } from '../features/canteenManager/context/CanteenManagerContext';
+import CanteenMgrOutletsScreen from '../features/canteenManager/screens/CanteenMgrOutletsScreen';
+import CanteenMgrStaffScreen from '../features/canteenManager/screens/CanteenMgrStaffScreen';
+import CanteenMgrCategoriesScreen from '../features/canteenManager/screens/CanteenMgrCategoriesScreen';
+import CanteenMgrReportsScreen from '../features/canteenManager/screens/CanteenMgrReportsScreen';
+import CanteenMgrFeedbackScreen from '../features/canteenManager/screens/CanteenMgrFeedbackScreen';
+import CanteenMgrWalletsScreen from '../features/canteenManager/screens/CanteenMgrWalletsScreen';
+import CanteenMgrSettingsScreen from '../features/canteenManager/screens/CanteenMgrSettingsScreen';
+import {
+  CanteenMgrMyAttendanceScreen,
+  CanteenMgrLeaveScreen,
+  CanteenMgrReimbursementsScreen,
+  CanteenMgrHolidaysScreen,
+} from '../features/canteenManager/screens/CanteenMgrHrScreens';
+
+// Canteen Cashier POS Portal
+import CashierNavigator from './CashierNavigator';
+import { CashierProvider } from '../features/canteenCashier/context/CashierContext';
+import {
+  CashierAttendanceScreen,
+  CashierLeaveScreen,
+  CashierReimbursementsScreen,
+  CashierHolidaysScreen,
+} from '../features/canteenCashier/screens/CashierHrScreens';
+
+// Canteen Kitchen & Counter Staff (KDS) Portal
+import CanteenStaffNavigator from './CanteenStaffNavigator';
+import { KdsProvider } from '../features/canteenStaff/context/KdsContext';
+import KdsVerifyPickupScreen from '../features/canteenStaff/screens/KdsVerifyPickupScreen';
+import {
+  KdsExpiryTrackingScreen,
+  KdsStockAlertsScreen,
+  KdsStockRequestsScreen,
+} from '../features/canteenStaff/screens/KdsStockSubScreens';
+import {
+  KdsAttendanceScreen,
+  KdsLeaveScreen,
+  KdsReimbursementsScreen,
+  KdsHolidaysScreen,
+} from '../features/canteenStaff/screens/KdsHrScreens';
+
+// Super Admin Portal
+import SuperAdminNavigator from './SuperAdminNavigator';
+import { SuperAdminProvider } from '../features/superAdmin/context/SuperAdminContext';
+import { SaRegisterCollegeScreen } from '../features/superAdmin/screens/SaCollegesScreen';
+import { SaAddCollegeAdminScreen } from '../features/superAdmin/screens/SaAdminsScreen';
+import SaEnquiriesScreen from '../features/superAdmin/screens/SaEnquiriesScreen';
+import SaLandingConfigScreen from '../features/superAdmin/screens/SaLandingConfigScreen';
+import {
+  SaPaymentsScreen,
+  SaModulesScreen,
+  SaAuditLogsScreen,
+  SaSettingsScreen,
+} from '../features/superAdmin/screens/SaPlatformScreens';
+
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
@@ -107,6 +178,11 @@ const ParentStack = createNativeStackNavigator();
 const ExamCellStack = createNativeStackNavigator();
 const PrincipalStack = createNativeStackNavigator();
 const WardenStack = createNativeStackNavigator();
+const InventoryStack = createNativeStackNavigator();
+const CanteenManagerStack = createNativeStackNavigator();
+const CashierStack = createNativeStackNavigator();
+const CanteenStaffStack = createNativeStackNavigator();
+const SuperAdminStack = createNativeStackNavigator();
 
 function FacultyPortalStack({ onLogout }) {
   return (
@@ -277,6 +353,11 @@ function ParentPortalStack({ onLogout }) {
           name="ParentChildDetail"
           component={ParentChildDetailScreen}
           options={{ title: 'Student Profile' }}
+        />
+        <ParentStack.Screen
+          name="ParentSyllabus"
+          component={ParentSyllabusScreen}
+          options={{ title: 'Child Syllabus' }}
         />
         <ParentStack.Screen
           name="ParentExaminations"
@@ -463,6 +544,316 @@ function WardenPortalStack({ onLogout }) {
   );
 }
 
+function InventoryPortalStack({ onLogout }) {
+  return (
+    <InventoryProvider>
+      <InventoryStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <InventoryStack.Screen name="InventoryDrawer" options={{ headerShown: false }}>
+          {(props) => <InventoryNavigator {...props} onLogout={onLogout} />}
+        </InventoryStack.Screen>
+        <InventoryStack.Screen
+          name="InventorySuppliers"
+          component={InventorySuppliersScreen}
+          options={{ title: 'Suppliers' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryCategories"
+          component={InventoryCategoriesScreen}
+          options={{ title: 'Categories' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryOrders"
+          component={InventoryOrdersScreen}
+          options={{ title: 'Purchase Orders' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryReturns"
+          component={InventoryReturnsScreen}
+          options={{ title: 'Returnable Items' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryReports"
+          component={InventoryReportsScreen}
+          options={{ title: 'Inventory Reports' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryNotifications"
+          component={InventoryNotificationsScreen}
+          options={{ title: 'Alerts & Low Stock' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryLeave"
+          component={InventoryLeaveScreen}
+          options={{ title: 'Leave Management' }}
+        />
+        <InventoryStack.Screen
+          name="InventoryPayslips"
+          component={InventoryPayslipsScreen}
+          options={{ title: 'My Payslips' }}
+        />
+        <InventoryStack.Screen
+          name="InventorySettings"
+          component={InventorySettingsScreen}
+          options={{ title: 'Settings & Sync' }}
+        />
+      </InventoryStack.Navigator>
+    </InventoryProvider>
+  );
+}
+
+function CanteenManagerPortalStack({ onLogout }) {
+  return (
+    <CanteenManagerProvider>
+      <CanteenManagerStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <CanteenManagerStack.Screen name="CanteenManagerDrawer" options={{ headerShown: false }}>
+          {(props) => <CanteenManagerNavigator {...props} onLogout={onLogout} />}
+        </CanteenManagerStack.Screen>
+        <CanteenManagerStack.Screen
+          name="CanteenMgrOutlets"
+          component={CanteenMgrOutletsScreen}
+          options={{ title: 'Canteen Outlets' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrStaff"
+          component={CanteenMgrStaffScreen}
+          options={{ title: 'Assign Staff' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrCategories"
+          component={CanteenMgrCategoriesScreen}
+          options={{ title: 'Food Categories' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrReports"
+          component={CanteenMgrReportsScreen}
+          options={{ title: 'Reports & Analytics' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrFeedback"
+          component={CanteenMgrFeedbackScreen}
+          options={{ title: 'Feedback & Grievances' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrWallets"
+          component={CanteenMgrWalletsScreen}
+          options={{ title: 'Campus Wallets' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrSettings"
+          component={CanteenMgrSettingsScreen}
+          options={{ title: 'Canteen Settings' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrMyAttendance"
+          component={CanteenMgrMyAttendanceScreen}
+          options={{ title: 'My Attendance' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrLeave"
+          component={CanteenMgrLeaveScreen}
+          options={{ title: 'Staff Leave' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrReimbursements"
+          component={CanteenMgrReimbursementsScreen}
+          options={{ title: 'Reimbursements' }}
+        />
+        <CanteenManagerStack.Screen
+          name="CanteenMgrHolidays"
+          component={CanteenMgrHolidaysScreen}
+          options={{ title: 'Holidays' }}
+        />
+      </CanteenManagerStack.Navigator>
+    </CanteenManagerProvider>
+  );
+}
+
+function CashierPortalStack({ onLogout }) {
+  return (
+    <CashierProvider>
+      <CashierStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <CashierStack.Screen name="CashierDrawer" options={{ headerShown: false }}>
+          {(props) => <CashierNavigator {...props} onLogout={onLogout} />}
+        </CashierStack.Screen>
+        <CashierStack.Screen
+          name="CashierAttendance"
+          component={CashierAttendanceScreen}
+          options={{ title: 'My Attendance' }}
+        />
+        <CashierStack.Screen
+          name="CashierLeave"
+          component={CashierLeaveScreen}
+          options={{ title: 'Staff Leave' }}
+        />
+        <CashierStack.Screen
+          name="CashierReimbursements"
+          component={CashierReimbursementsScreen}
+          options={{ title: 'Reimbursements' }}
+        />
+        <CashierStack.Screen
+          name="CashierHolidays"
+          component={CashierHolidaysScreen}
+          options={{ title: 'Holidays' }}
+        />
+      </CashierStack.Navigator>
+    </CashierProvider>
+  );
+}
+
+function CanteenStaffPortalStack({ onLogout }) {
+  return (
+    <KdsProvider>
+      <CanteenStaffStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <CanteenStaffStack.Screen name="CanteenStaffDrawer" options={{ headerShown: false }}>
+          {(props) => <CanteenStaffNavigator {...props} onLogout={onLogout} />}
+        </CanteenStaffStack.Screen>
+        <CanteenStaffStack.Screen
+          name="KdsVerifyPickup"
+          component={KdsVerifyPickupScreen}
+          options={{ title: 'Verify Pickup' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsExpiryTracking"
+          component={KdsExpiryTrackingScreen}
+          options={{ title: 'Expiry Tracking' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsStockAlerts"
+          component={KdsStockAlertsScreen}
+          options={{ title: 'Low Stock Alerts' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsStockRequests"
+          component={KdsStockRequestsScreen}
+          options={{ title: 'Request Restock' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsAttendance"
+          component={KdsAttendanceScreen}
+          options={{ title: 'Attendance' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsLeave"
+          component={KdsLeaveScreen}
+          options={{ title: 'Leave Management' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsReimbursements"
+          component={KdsReimbursementsScreen}
+          options={{ title: 'Reimbursements' }}
+        />
+        <CanteenStaffStack.Screen
+          name="KdsHolidays"
+          component={KdsHolidaysScreen}
+          options={{ title: 'Holidays' }}
+        />
+      </CanteenStaffStack.Navigator>
+    </KdsProvider>
+  );
+}
+
+function SuperAdminPortalStack({ onLogout }) {
+  return (
+    <SuperAdminProvider>
+      <SuperAdminStack.Navigator
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.primary,
+          },
+          headerTintColor: colors.white,
+          headerTitleStyle: {
+            fontWeight: '700',
+          },
+        }}
+      >
+        <SuperAdminStack.Screen name="SuperAdminDrawer" options={{ headerShown: false }}>
+          {(props) => <SuperAdminNavigator {...props} onLogout={onLogout} />}
+        </SuperAdminStack.Screen>
+        <SuperAdminStack.Screen
+          name="SaRegisterCollege"
+          component={SaRegisterCollegeScreen}
+          options={{ title: 'Register College' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaAddCollegeAdmin"
+          component={SaAddCollegeAdminScreen}
+          options={{ title: 'Add College Admin' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaEnquiries"
+          component={SaEnquiriesScreen}
+          options={{ title: 'Enquiry Management' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaModules"
+          component={SaModulesScreen}
+          options={{ title: 'Module Management' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaLandingConfig"
+          component={SaLandingConfigScreen}
+          options={{ title: 'Landing Page Config' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaPayments"
+          component={SaPaymentsScreen}
+          options={{ title: 'Payments & Invoices' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaAuditLogs"
+          component={SaAuditLogsScreen}
+          options={{ title: 'Audit Logs' }}
+        />
+        <SuperAdminStack.Screen
+          name="SaSettings"
+          component={SaSettingsScreen}
+          options={{ title: 'Global Settings' }}
+        />
+      </SuperAdminStack.Navigator>
+    </SuperAdminProvider>
+  );
+}
+
 /**
  * Root Stack Navigator
  * - Automatically mounts the portal drawer matching userRole when authenticated.
@@ -595,8 +986,30 @@ export default function StackNavigator({
         <Stack.Screen name="WardenPortal" options={{ headerShown: false }}>
           {() => <WardenPortalStack onLogout={onLogout} />}
         </Stack.Screen>
+
       ) : userRole === 'ACCOUNTANT' ? (
         <Stack.Screen name="AccountantPortal" component={AccountantNavigator} options={{ headerShown: false }} />
+
+      ) : userRole === 'INVENTORY' ? (
+        <Stack.Screen name="InventoryPortal" options={{ headerShown: false }}>
+          {() => <InventoryPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'CANTEEN_MANAGER' ? (
+        <Stack.Screen name="CanteenManagerPortal" options={{ headerShown: false }}>
+          {() => <CanteenManagerPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'CASHIER' ? (
+        <Stack.Screen name="CashierPortal" options={{ headerShown: false }}>
+          {() => <CashierPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'CANTEEN_STAFF' ? (
+        <Stack.Screen name="CanteenStaffPortal" options={{ headerShown: false }}>
+          {() => <CanteenStaffPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
+      ) : userRole === 'SUPER_ADMIN' ? (
+        <Stack.Screen name="SuperAdminPortal" options={{ headerShown: false }}>
+          {() => <SuperAdminPortalStack onLogout={onLogout} />}
+        </Stack.Screen>
       ) : (
         <>
           {/* Student Portal */}
