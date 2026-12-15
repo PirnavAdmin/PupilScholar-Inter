@@ -9,14 +9,18 @@ import {
   Modal,
   SafeAreaView,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
 import Input from '../../../components/Input';
 import KpiStatCard from '../components/KpiStatCard';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -28,7 +32,15 @@ function leaveVariant(status) {
   return 'warning';
 }
 
+function formatShortDate(raw) {
+  if (!raw) return '--';
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return String(raw).slice(0, 10);
+  return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
 export default function FacultyLeaveScreen() {
+  const insets = useSafeAreaInsets();
   const { staffId, selectedAcademicYear } = useFaculty();
   const [categories, setCategories] = useState([]);
   const [leaveSummary, setLeaveSummary] = useState(null);
@@ -194,7 +206,9 @@ export default function FacultyLeaveScreen() {
         value: `${balance.remaining ?? '--'} / ${balance.total ?? '--'}`,
         subtitle: `Used: ${balance.used ?? 0} days`,
         icon: 'pie-chart-outline',
+        icon3d: 'staff-leave',
         color: colors.primary,
+        fullWidth: true,
       });
     }
 
@@ -215,6 +229,7 @@ export default function FacultyLeaveScreen() {
           value: `${Math.max(0, quota - used)} / ${quota}`,
           subtitle: 'Days Left',
           icon: 'calendar-outline',
+          icon3d: 'staff-leave',
           color: palette[idx % palette.length],
         });
       });
@@ -235,6 +250,7 @@ export default function FacultyLeaveScreen() {
           value: quota > 0 ? `${Math.max(0, quota - used)} / ${quota}` : 'Live',
           subtitle: 'Days Left',
           icon: 'calendar-outline',
+          icon3d: 'staff-leave',
           color: palette[idx % palette.length],
         });
       });
@@ -264,7 +280,10 @@ export default function FacultyLeaveScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.kpiGrid}>
@@ -275,7 +294,9 @@ export default function FacultyLeaveScreen() {
               value={c.value}
               subtitle={c.subtitle}
               icon={c.icon}
+              icon3d={c.icon3d}
               color={c.color}
+              fullWidth={Boolean(c.fullWidth)}
             />
           ))}
         </View>
@@ -287,45 +308,72 @@ export default function FacultyLeaveScreen() {
           onPress={() => setModalOpen(true)}
         />
 
-        <Text style={styles.sectionTitle}>Leave History ({leaves.length})</Text>
-        {leaves.map((l, idx) => (
-          <Card key={l.staffLeaveRequestId || l.id || idx} style={styles.leaveCard} padding={spacing.md}>
-            <View style={styles.leaveTop}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.leaveType}>{l.leaveCategoryName || l.leaveType}</Text>
-                <Text style={styles.leaveDates}>
-                  {String(l.startDate).slice(0, 10)} → {String(l.endDate).slice(0, 10)} ({l.totalDays}d)
-                </Text>
-              </View>
-              <Badge text={l.status} variant={leaveVariant(l.status)} />
+        {/* Unified Leave Applications History Card */}
+        <Card padding={spacing.md}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm }}>
+            <Cms3DIcon name="staff-leave" size={20} />
+            <Text style={styles.sectionTitle}>
+              Leave Applications History ({leaves.length})
+            </Text>
+          </View>
+          {leaves.length === 0 ? (
+            <View style={{ alignItems: 'center', paddingVertical: spacing.lg, gap: 6 }}>
+              <Ionicons name="calendar-outline" size={30} color={colors.textMuted} />
+              <Text style={styles.leaveDates}>No Leave Applications Found</Text>
             </View>
-            <Text style={styles.leaveReason}>{l.reason}</Text>
-            {l.approverName ? (
-              <Text style={styles.leaveMeta}>Reviewed by: {l.approverName}</Text>
-            ) : null}
-            {l.rejectionReason ? (
-              <Text style={[styles.leaveMeta, { color: colors.danger }]}>
-                Note: {l.rejectionReason}
-              </Text>
-            ) : null}
-            {l.status === 'Pending' && (
-              <Button
-                title="Cancel Application"
-                variant="danger"
-                size="sm"
-                style={{ marginTop: spacing.sm }}
-                onPress={() => handleCancel(l)}
-              />
-            )}
-          </Card>
-        ))}
+          ) : (
+            leaves.map((l, idx) => {
+              const isLast = idx === leaves.length - 1;
+              return (
+                <View
+                  key={l.staffLeaveRequestId || l.id || idx}
+                  style={[styles.leaveRow, !isLast && styles.leaveDivider]}
+                >
+                  <View style={styles.leaveTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.leaveType}>{l.leaveCategoryName || l.leaveType}</Text>
+                      <Text style={styles.leaveDates}>
+                        {formatShortDate(l.startDate)} → {formatShortDate(l.endDate)} ({l.totalDays}d)
+                      </Text>
+                    </View>
+                    <Badge text={l.status} variant={leaveVariant(l.status)} />
+                  </View>
+                  <Text style={styles.leaveReason}>{l.reason}</Text>
+                  {l.createdAt ? (
+                    <Text style={styles.leaveMeta}>Applied on: {formatShortDate(l.createdAt)}</Text>
+                  ) : null}
+                  {(l.approvedByUserName || l.approverName) ? (
+                    <Text style={styles.leaveMeta}>Approver: {l.approvedByUserName || l.approverName}</Text>
+                  ) : null}
+                  {l.rejectionReason ? (
+                    <Text style={[styles.leaveMeta, { color: colors.danger }]}>
+                      Note: {l.rejectionReason}
+                    </Text>
+                  ) : null}
+                  {l.status === 'Pending' && (
+                    <Button
+                      title="Cancel Application"
+                      variant="danger"
+                      size="sm"
+                      style={{ marginTop: spacing.sm }}
+                      onPress={() => handleCancel(l)}
+                    />
+                  )}
+                </View>
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <SafeAreaView style={styles.modalSheet}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Apply for Leave</Text>
+              <Text style={styles.modalTitle}>Apply for Staff Leave</Text>
               <TouchableOpacity onPress={() => setModalOpen(false)}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </TouchableOpacity>
@@ -378,7 +426,7 @@ export default function FacultyLeaveScreen() {
               <Button title="Submit Leave Request" variant="success" loading={submitting} style={{ marginTop: spacing.sm }} onPress={handleApply} />
             </ScrollView>
           </SafeAreaView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -389,7 +437,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: spacing.xxl },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: spacing.sm },
   sectionTitle: { ...typography.title, fontSize: 16, marginBottom: spacing.xs },
-  leaveCard: { marginBottom: spacing.xs + 2 },
+  leaveRow: { paddingVertical: spacing.sm + 2 },
+  leaveDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   leaveTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   leaveType: { fontSize: 15, fontWeight: '700', color: colors.text },
   leaveDates: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },

@@ -11,6 +11,7 @@ import {
   Modal,
   SafeAreaView,
   Alert,
+  Share,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -505,11 +506,11 @@ export default function FacultyMarksScreen({ route }) {
   };
 
   const evalSummaryCounts = useMemo(() => {
-    const count = { total: evaluations.length, draft: 0, submitted: 0, approved: 0, rejected: 0 };
+    const count = { total: evaluations.length, submitted: 0, verified: 0, approved: 0, rejected: 0 };
     evaluations.forEach((e) => {
       const st = String(e.status || '').toUpperCase();
-      if (st === 'DRAFT' || st === 'PENDING' || st === 'NOT STARTED') count.draft += 1;
-      else if (st === 'SUBMITTED' || st === 'VERIFIED') count.submitted += 1;
+      if (st === 'SUBMITTED') count.submitted += 1;
+      else if (st === 'VERIFIED') count.verified += 1;
       else if (st === 'APPROVED' || st === 'PUBLISHED') count.approved += 1;
       else if (st === 'REJECTED') count.rejected += 1;
     });
@@ -620,99 +621,111 @@ export default function FacultyMarksScreen({ route }) {
               </Card>
             ) : null}
 
-            {/* Student Score Cards */}
-            {rows.map((r) => (
-              <Card key={r.studentId} style={styles.scoreCard} padding={spacing.md}>
-                <View style={styles.scoreHead}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.studentName}>
-                      {r.rollNo}. {r.name}
-                    </Text>
-                    <Text style={styles.totalText}>
-                      Total: {r.absent ? 'Absent' : `${r.totalScore} / ${examConfig.maxTotal} (${r.percentage})`}
-                    </Text>
-                  </View>
-                  <View style={styles.absentWrap}>
-                    <Text style={styles.absentLabel}>Absent</Text>
-                    <Switch
-                      value={Boolean(r.absent)}
-                      disabled={isLocked}
-                      onValueChange={() => toggleAbsent(r.studentId)}
-                      trackColor={{ false: colors.border, true: colors.danger }}
-                      thumbColor={colors.white}
-                    />
-                  </View>
-                </View>
-
-                {!r.absent && (
-                  <View style={styles.inputsRow}>
-                    {examConfig.isObjective ? (
-                      <View style={styles.markInputBox}>
-                        <Text style={styles.inputLabel}>Obtained / {examConfig.maxTotal}</Text>
-                        <TextInput
-                          value={String(r.obtainedMarks ?? '')}
-                          editable={!isLocked}
-                          keyboardType="number-pad"
-                          placeholder={`0-${examConfig.maxTotal}`}
-                          onChangeText={(v) => updateScore(r.studentId, 'obtainedMarks', v)}
-                          style={styles.numInput}
-                        />
-                      </View>
-                    ) : (
-                      <>
-                        {examConfig.showInternal && (
-                          <View style={styles.markInputBox}>
-                            <Text style={styles.inputLabel}>Int / {examConfig.maxInternal}</Text>
-                            <TextInput
-                              value={String(r.internal ?? '')}
-                              editable={!isLocked}
-                              keyboardType="number-pad"
-                              placeholder={`0-${examConfig.maxInternal}`}
-                              onChangeText={(v) => updateScore(r.studentId, 'internal', v)}
-                              style={styles.numInput}
-                            />
-                          </View>
-                        )}
-                        {examConfig.showPractical && (
-                          <View style={styles.markInputBox}>
-                            <Text style={styles.inputLabel}>Prac / {examConfig.maxPractical}</Text>
-                            <TextInput
-                              value={String(r.practical ?? '')}
-                              editable={!isLocked}
-                              keyboardType="number-pad"
-                              placeholder={`0-${examConfig.maxPractical}`}
-                              onChangeText={(v) => updateScore(r.studentId, 'practical', v)}
-                              style={styles.numInput}
-                            />
-                          </View>
-                        )}
-                        <View style={styles.markInputBox}>
-                          <Text style={styles.inputLabel}>Theory / {examConfig.maxTheory}</Text>
-                          <TextInput
-                            value={String(r.theory ?? '')}
-                            editable={!isLocked}
-                            keyboardType="number-pad"
-                            placeholder={`0-${examConfig.maxTheory}`}
-                            onChangeText={(v) => updateScore(r.studentId, 'theory', v)}
-                            style={styles.numInput}
+            {/* Unified Student Scores Register Card */}
+            <Card padding={spacing.md} style={styles.scoreCard}>
+              <Text style={[styles.studentName, { marginBottom: spacing.xs }]}>
+                Student Marks Register ({rows.length})
+              </Text>
+              {rows.length === 0 ? (
+                <Text style={styles.totalText}>Select Section, Exam and Subject to load student roster.</Text>
+              ) : (
+                rows.map((r, idx) => {
+                  const isLast = idx === rows.length - 1;
+                  return (
+                    <View key={r.studentId} style={[styles.scoreRow, !isLast && styles.rowDivider]}>
+                      <View style={styles.scoreHead}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.studentName}>
+                            {r.rollNo}. {r.name}
+                          </Text>
+                          <Text style={styles.totalText}>
+                            Total: {r.absent ? 'Absent' : `${r.totalScore} / ${examConfig.maxTotal} (${r.percentage})`}
+                          </Text>
+                        </View>
+                        <View style={styles.absentWrap}>
+                          <Text style={styles.absentLabel}>Absent</Text>
+                          <Switch
+                            value={Boolean(r.absent)}
+                            disabled={isLocked}
+                            onValueChange={() => toggleAbsent(r.studentId)}
+                            trackColor={{ false: colors.border, true: colors.danger }}
+                            thumbColor={colors.white}
                           />
                         </View>
-                      </>
-                    )}
-                  </View>
-                )}
+                      </View>
 
-                <TextInput
-                  value={r.remarks || ''}
-                  editable={!isLocked && !r.absent}
-                  placeholder="Optional remarks..."
-                  placeholderTextColor={colors.textMuted}
-                  maxLength={250}
-                  onChangeText={(v) => updateScore(r.studentId, 'remarks', v)}
-                  style={styles.remarksInput}
-                />
-              </Card>
-            ))}
+                      {!r.absent && (
+                        <View style={styles.inputsRow}>
+                          {examConfig.isObjective ? (
+                            <View style={styles.markInputBox}>
+                              <Text style={styles.inputLabel} numberOfLines={1}>Obtained / {examConfig.maxTotal}</Text>
+                              <TextInput
+                                value={String(r.obtainedMarks ?? '')}
+                                editable={!isLocked}
+                                keyboardType="number-pad"
+                                placeholder={`0-${examConfig.maxTotal}`}
+                                onChangeText={(v) => updateScore(r.studentId, 'obtainedMarks', v)}
+                                style={styles.numInput}
+                              />
+                            </View>
+                          ) : (
+                            <>
+                              {examConfig.showInternal && (
+                                <View style={styles.markInputBox}>
+                                  <Text style={styles.inputLabel} numberOfLines={1}>Int / {examConfig.maxInternal}</Text>
+                                  <TextInput
+                                    value={String(r.internal ?? '')}
+                                    editable={!isLocked}
+                                    keyboardType="number-pad"
+                                    placeholder={`0-${examConfig.maxInternal}`}
+                                    onChangeText={(v) => updateScore(r.studentId, 'internal', v)}
+                                    style={styles.numInput}
+                                  />
+                                </View>
+                              )}
+                              {examConfig.showPractical && (
+                                <View style={styles.markInputBox}>
+                                  <Text style={styles.inputLabel} numberOfLines={1}>Prac / {examConfig.maxPractical}</Text>
+                                  <TextInput
+                                    value={String(r.practical ?? '')}
+                                    editable={!isLocked}
+                                    keyboardType="number-pad"
+                                    placeholder={`0-${examConfig.maxPractical}`}
+                                    onChangeText={(v) => updateScore(r.studentId, 'practical', v)}
+                                    style={styles.numInput}
+                                  />
+                                </View>
+                              )}
+                              <View style={styles.markInputBox}>
+                                <Text style={styles.inputLabel} numberOfLines={1}>Theory / {examConfig.maxTheory}</Text>
+                                <TextInput
+                                  value={String(r.theory ?? '')}
+                                  editable={!isLocked}
+                                  keyboardType="number-pad"
+                                  placeholder={`0-${examConfig.maxTheory}`}
+                                  onChangeText={(v) => updateScore(r.studentId, 'theory', v)}
+                                  style={styles.numInput}
+                                />
+                              </View>
+                            </>
+                          )}
+                        </View>
+                      )}
+
+                      <TextInput
+                        value={r.remarks || ''}
+                        editable={!isLocked && !r.absent}
+                        placeholder="Optional remarks..."
+                        placeholderTextColor={colors.textMuted}
+                        maxLength={250}
+                        onChangeText={(v) => updateScore(r.studentId, 'remarks', v)}
+                        style={styles.remarksInput}
+                      />
+                    </View>
+                  );
+                })
+              )}
+            </Card>
 
             {!isLocked && rows.length > 0 && (
               <View style={styles.actionFooterRow}>
@@ -735,12 +748,12 @@ export default function FacultyMarksScreen({ route }) {
           </>
         ) : (
           <>
-            {/* 5 Status KPI Summary */}
+            {/* 5 Status KPI Summary (matching Web Evaluation Report) */}
             <View style={styles.kpiStrip}>
               {[
-                { label: 'Total', val: evalSummaryCounts.total, color: colors.primary },
-                { label: 'Pending', val: evalSummaryCounts.draft, color: colors.warning },
+                { label: 'Total Evaluations', val: evalSummaryCounts.total, color: colors.primary },
                 { label: 'Submitted', val: evalSummaryCounts.submitted, color: colors.info || colors.primary },
+                { label: 'Verified', val: evalSummaryCounts.verified, color: colors.secondary },
                 { label: 'Approved', val: evalSummaryCounts.approved, color: colors.success },
                 { label: 'Rejected', val: evalSummaryCounts.rejected, color: colors.danger },
               ].map((k) => (
@@ -751,94 +764,107 @@ export default function FacultyMarksScreen({ route }) {
               ))}
             </View>
 
-            {/* Search Input */}
-            <View style={styles.searchBox}>
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={reportSearch}
-                onChangeText={setReportSearch}
-                placeholder="Search exam, subject, or section..."
-                placeholderTextColor={colors.textMuted}
-                style={styles.searchInput}
-              />
-            </View>
+            {/* Unified Search & Filters Card */}
+            <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+                <TextInput
+                  value={reportSearch}
+                  onChangeText={setReportSearch}
+                  placeholder="Search exam, subject, or section..."
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.searchInput}
+                />
+              </View>
 
-            {/* Exam Filter Chips */}
-            {reportExamOptions.length > 1 && (
-              <View style={styles.filterChips}>
-                {reportExamOptions.map((ex) => {
-                  const active = reportExamFilter === ex;
+              {reportExamOptions.length > 1 && (
+                <View style={styles.filterChips}>
+                  {reportExamOptions.map((ex) => {
+                    const active = reportExamFilter === ex;
+                    return (
+                      <TouchableOpacity
+                        key={ex}
+                        style={[styles.chipBtn, active && styles.chipBtnActive]}
+                        onPress={() => setReportExamFilter(ex)}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>{ex}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={[styles.filterChips, { marginBottom: 0 }]}>
+                {['ALL', 'DRAFT', 'PENDING', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'PUBLISHED', 'REJECTED'].map((st) => {
+                  const active = reportFilter === st;
                   return (
                     <TouchableOpacity
-                      key={ex}
+                      key={st}
                       style={[styles.chipBtn, active && styles.chipBtnActive]}
-                      onPress={() => setReportExamFilter(ex)}
+                      onPress={() => setReportFilter(st)}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{ex}</Text>
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{st}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-            )}
+            </Card>
 
-            {/* Status Filter Chips */}
-            <View style={styles.filterChips}>
-              {['ALL', 'PENDING', 'DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'].map((st) => {
-                const active = reportFilter === st;
-                return (
-                  <TouchableOpacity
-                    key={st}
-                    style={[styles.chipBtn, active && styles.chipBtnActive]}
-                    onPress={() => setReportFilter(st)}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{st}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {filteredEvaluations.map((ev) => (
-              <Card key={String(ev.evaluationId)} style={styles.scoreCard} padding={spacing.md}>
-                <View style={styles.scoreHead}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.studentName}>{ev.subjectName}</Text>
-                    <Text style={styles.totalText}>
-                      {ev.examName} • {ev.section}
-                    </Text>
-                  </View>
-                  <Badge text={ev.status || 'PENDING'} variant={statusBadgeVariant(ev.status)} />
-                </View>
-                {ev.rejectionReason ? (
-                  <Text style={styles.remarkNote}>{ev.rejectionReason}</Text>
-                ) : null}
-                <View style={styles.evalActions}>
-                  {!LOCKED_EVAL_STATUSES.has(String(ev.status || '').toUpperCase()) && (
-                    <Button
-                      title="Edit Marks"
-                      variant="outline"
-                      size="sm"
-                      style={{ flex: 1 }}
-                      onPress={() => {
-                        const sec = sections.find((s) => s.value === Number(ev.sectionId));
-                        const ex = exams.find((e) => e.value === Number(ev.examinationId));
-                        const sub = subjects.find((s) => s.value === Number(ev.subjectId));
-                        if (sec) setSelectedSection(sec);
-                        if (ex) setSelectedExam(ex);
-                        if (sub) setSelectedSubject(sub);
-                        setActiveTab('entry');
-                      }}
-                    />
-                  )}
-                  <Button
-                    title="View Results"
-                    variant="primary"
-                    size="sm"
-                    style={{ flex: 1 }}
-                    onPress={() => handleOpenViewResults(ev)}
-                  />
-                </View>
-              </Card>
-            ))}
+            {/* Unified Evaluations Report Card */}
+            <Card padding={spacing.md}>
+              <Text style={[styles.studentName, { marginBottom: spacing.xs }]}>
+                Evaluations ({filteredEvaluations.length})
+              </Text>
+              {filteredEvaluations.length === 0 ? (
+                <Text style={styles.totalText}>No evaluations match the selected filters.</Text>
+              ) : (
+                filteredEvaluations.map((ev, idx) => {
+                  const isLast = idx === filteredEvaluations.length - 1;
+                  return (
+                    <View key={String(ev.evaluationId)} style={[styles.scoreRow, !isLast && styles.rowDivider]}>
+                      <View style={styles.scoreHead}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.studentName}>{ev.subjectName}</Text>
+                          <Text style={styles.totalText}>
+                            {ev.examName} • {ev.section}
+                          </Text>
+                        </View>
+                        <Badge text={ev.status || 'PENDING'} variant={statusBadgeVariant(ev.status)} />
+                      </View>
+                      {ev.rejectionReason ? (
+                        <Text style={styles.remarkNote}>{ev.rejectionReason}</Text>
+                      ) : null}
+                      <View style={styles.evalActions}>
+                        {!LOCKED_EVAL_STATUSES.has(String(ev.status || '').toUpperCase()) && (
+                          <Button
+                            title="Edit Marks"
+                            variant="outline"
+                            size="sm"
+                            style={{ flex: 1 }}
+                            onPress={() => {
+                              const sec = sections.find((s) => s.value === Number(ev.sectionId));
+                              const ex = exams.find((e) => e.value === Number(ev.examinationId));
+                              const sub = subjects.find((s) => s.value === Number(ev.subjectId));
+                              if (sec) setSelectedSection(sec);
+                              if (ex) setSelectedExam(ex);
+                              if (sub) setSelectedSubject(sub);
+                              setActiveTab('entry');
+                            }}
+                          />
+                        )}
+                        <Button
+                          title="View Results"
+                          variant="primary"
+                          size="sm"
+                          style={{ flex: 1 }}
+                          onPress={() => handleOpenViewResults(ev)}
+                        />
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </Card>
           </>
         )}
       </ScrollView>
@@ -909,24 +935,43 @@ export default function FacultyMarksScreen({ route }) {
               ) : (viewEval?.rows || []).length === 0 ? (
                 <Text style={styles.totalText}>No marks recorded for this evaluation yet.</Text>
               ) : (
-                (viewEval?.rows || []).map((r, idx) => (
-                  <View key={r.studentId || idx} style={styles.resultRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.resultName}>
-                        {r.rollNo}. {r.name}
-                      </Text>
-                      <Text style={styles.resultSub}>
-                        {r.absent
-                          ? 'Absent'
-                          : `Score: ${r.totalScore ?? r.obtainedMarks ?? 0} (${r.percentage || '--'})`}
-                      </Text>
+                <>
+                  {(viewEval?.rows || []).map((r, idx) => (
+                    <View key={r.studentId || idx} style={styles.resultRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.resultName}>
+                          {r.rollNo}. {r.name}
+                        </Text>
+                        <Text style={styles.resultSub}>
+                          {r.absent
+                            ? 'Absent'
+                            : `Score: ${r.totalScore ?? r.obtainedMarks ?? 0} (${r.percentage || '--'})`}
+                        </Text>
+                      </View>
+                      <Badge
+                        text={r.absent ? 'AB' : String(r.totalScore ?? r.obtainedMarks ?? 0)}
+                        variant={r.absent ? 'danger' : 'success'}
+                      />
                     </View>
-                    <Badge
-                      text={r.absent ? 'AB' : String(r.totalScore ?? r.obtainedMarks ?? 0)}
-                      variant={r.absent ? 'danger' : 'success'}
-                    />
-                  </View>
-                ))
+                  ))}
+                  <Button
+                    title="Share Results Summary"
+                    variant="outline"
+                    style={{ marginTop: spacing.md }}
+                    onPress={() => {
+                      const lines = [
+                        `${viewEval?.subjectName || 'Marks'} — ${viewEval?.examName || ''} (${viewEval?.section || ''})`,
+                        ...viewEval.rows.map(
+                          (r) =>
+                            `${r.rollNo}. ${r.name}: ${
+                              r.absent ? 'Absent' : `${r.totalScore ?? r.obtainedMarks ?? 0} (${r.percentage || '--'})`
+                            }`
+                        ),
+                      ];
+                      Share.share({ title: 'Evaluation Results', message: lines.join('\n') }).catch(() => null);
+                    }}
+                  />
+                </>
               )}
             </ScrollView>
           </SafeAreaView>
@@ -962,7 +1007,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: colors.card,
     padding: spacing.xs + 2,
-    margin: spacing.md,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
     marginBottom: spacing.xs,
     borderRadius: borderRadius.md,
     borderWidth: 1,
@@ -1045,6 +1091,13 @@ const styles = StyleSheet.create({
   },
   scoreCard: {
     marginBottom: spacing.sm,
+  },
+  scoreRow: {
+    paddingVertical: spacing.sm + 2,
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   scoreHead: {
     flexDirection: 'row',
@@ -1212,11 +1265,11 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   kpiMini: {
-    flex: 1,
-    minWidth: '18%',
+    width: '31.5%',
     backgroundColor: colors.card,
-    borderRadius: borderRadius.sm,
-    paddingVertical: 6,
+    borderRadius: borderRadius.md,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
@@ -1227,7 +1280,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
     borderWidth: 1,
     borderColor: colors.border,

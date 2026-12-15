@@ -9,15 +9,19 @@ import {
   Modal,
   SafeAreaView,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
 import Input from '../../../components/Input';
 import SelfPunchCard from '../components/SelfPunchCard';
 import KpiStatCard from '../components/KpiStatCard';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -62,6 +66,7 @@ function formatDurationMinutes(mins) {
 }
 
 export default function FacultyMyAttendanceScreen() {
+  const insets = useSafeAreaInsets();
   const { todayAttendance, setTodayAttendance } = useFaculty();
   const [period, setPeriod] = useState('week');
   const [logs, setLogs] = useState([]);
@@ -208,7 +213,10 @@ export default function FacultyMyAttendanceScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <SelfPunchCard
@@ -239,94 +247,115 @@ export default function FacultyMyAttendanceScreen() {
         ) : null}
 
         <View style={styles.kpiGrid}>
-          <KpiStatCard title="Working Days" value={metrics.workingDays || '--'} subtitle={metrics.workingDaysSub} icon="calendar-outline" color={colors.primary} />
-          <KpiStatCard title="Present Days" value={metrics.presentDays || '--'} subtitle={metrics.presentDaysSub} icon="checkmark-circle-outline" color={colors.success} />
-          <KpiStatCard title="Approved Leaves" value={metrics.leaves || '--'} subtitle={metrics.leavesSub} icon="briefcase-outline" color="#7C3AED" />
-          <KpiStatCard title="Absent & LOP" value={metrics.absentDays || '--'} subtitle={metrics.absentDaysSub} icon="close-circle-outline" color={colors.danger} />
+          <KpiStatCard title="Working Days" value={metrics.workingDays || '--'} subtitle={metrics.workingDaysSub} icon="calendar-outline" icon3d="staff-attendance" color={colors.primary} />
+          <KpiStatCard title="Present Days" value={metrics.presentDays || '--'} subtitle={metrics.presentDaysSub} icon="checkmark-circle-outline" icon3d="results" color={colors.success} />
+          <KpiStatCard title="Approved Leaves" value={metrics.leaves || '--'} subtitle={metrics.leavesSub} icon="briefcase-outline" icon3d="staff-leave" color="#7C3AED" />
+          <KpiStatCard title="Absent & LOP Days" value={metrics.absentDays || '--'} subtitle={metrics.absentDaysSub} icon="close-circle-outline" icon3d="create-exam" color={colors.danger} />
         </View>
 
-        <Text style={styles.sectionTitle}>Biometric & Punch Logs</Text>
-        <View style={styles.periodRow}>
-          {PERIOD_FILTERS.map((p) => {
-            const active = period === p.key;
-            return (
-              <TouchableOpacity
-                key={p.key}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setPeriod(p.key)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {/* Unified Daily Attendance History Card */}
+        <Card padding={spacing.md} style={{ marginTop: spacing.xs }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.xs }}>
+            <Cms3DIcon name="staff-attendance" size={22} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionTitle, { marginTop: 0 }]}>
+                {PERIOD_FILTERS.find((f) => f.key === period)?.label || 'Attendance History'} ({logs.length})
+              </Text>
+              <Text style={styles.logShift}>
+                Biometric Check-In History &amp; Daily Attendance Logs
+              </Text>
+            </View>
+          </View>
+          <View style={styles.periodRow}>
+            {PERIOD_FILTERS.map((p) => {
+              const active = period === p.key;
+              return (
+                <TouchableOpacity
+                  key={p.key}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setPeriod(p.key)}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-        {logs.map((log, idx) => {
-          const inTime = log.inTime || log.checkInTime || '--';
-          const outTime = log.outTime || log.checkOutTime || '--';
-          const computedHrs =
-            log.hours ||
-            log.workingHours ||
-            (() => {
-              const s = parseClockToMinutes(inTime);
-              const e = parseClockToMinutes(outTime);
-              return s !== null && e !== null ? formatDurationMinutes(e - s) : '--';
-            })();
-          const regStatus = String(log.regularizationState || '').toLowerCase();
-          const regVariant = regStatus.includes('approv')
-            ? 'success'
-            : regStatus.includes('reject')
-            ? 'danger'
-            : 'info';
-          return (
-            <Card key={log.id || idx} style={styles.logCard} padding={spacing.md}>
-              <View style={styles.logTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.logDate}>
-                    {log.day} • {log.date}
-                  </Text>
-                  <Text style={styles.logShift}>
-                    {log.holidayName ? `Holiday: ${log.holidayName}` : log.shift || 'Standard Shift'}
-                  </Text>
-                </View>
-                <Badge text={log.status} variant={logBadgeVariant(log.status)} />
-              </View>
+          {logs.length === 0 ? (
+            <Text style={styles.logShift}>No punch records found for this period.</Text>
+          ) : (
+            logs.map((log, idx) => {
+              const inTime = log.inTime || log.checkInTime || '--';
+              const outTime = log.outTime || log.checkOutTime || '--';
+              const computedHrs =
+                log.hours ||
+                log.workingHours ||
+                (() => {
+                  const s = parseClockToMinutes(inTime);
+                  const e = parseClockToMinutes(outTime);
+                  return s !== null && e !== null ? formatDurationMinutes(e - s) : '--';
+                })();
+              const regStatus = String(log.regularizationState || '').toLowerCase();
+              const regVariant = regStatus.includes('approv')
+                ? 'success'
+                : regStatus.includes('reject')
+                ? 'danger'
+                : 'info';
+              const isLast = idx === logs.length - 1;
+              return (
+                <View key={log.id || idx} style={[styles.logRow, !isLast && styles.logDivider]}>
+                  <View style={styles.logTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.logDate}>
+                        {log.day} • {log.date}
+                      </Text>
+                      <Text style={styles.logShift}>
+                        {log.holidayName ? `Holiday: ${log.holidayName}` : log.shift || 'Standard Shift'}
+                      </Text>
+                    </View>
+                    <Badge text={log.status} variant={logBadgeVariant(log.status)} />
+                  </View>
 
-              <View style={styles.timesRow}>
-                <Text style={styles.timeText}>In: {inTime}</Text>
-                <Text style={styles.timeText}>Out: {outTime}</Text>
-                <Text style={styles.timeText}>Hrs: {computedHrs}</Text>
-              </View>
+                  <View style={styles.timesRow}>
+                    <Text style={styles.timeText}>In: {inTime}</Text>
+                    <Text style={styles.timeText}>Out: {outTime}</Text>
+                    <Text style={styles.timeText}>Hrs: {computedHrs}</Text>
+                  </View>
 
-              {log.regularizationState ? (
-                <View style={{ marginTop: spacing.xs, gap: 4 }}>
-                  <Badge text={`Regularization: ${log.regularizationState}`} variant={regVariant} />
-                  {log.regularizationAdminRemarks ? (
-                    <Text style={styles.adminRemarks}>
-                      Admin Note: {log.regularizationAdminRemarks}
-                    </Text>
+                  {log.regularizationState ? (
+                    <View style={{ marginTop: spacing.xs, gap: 4 }}>
+                      <Badge text={`Regularization: ${log.regularizationState}`} variant={regVariant} />
+                      {log.regularizationAdminRemarks ? (
+                        <Text style={styles.adminRemarks}>
+                          Admin Note: {log.regularizationAdminRemarks}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : log.canRegularize ? (
+                    <Button
+                      title="Regularize"
+                      variant="outline"
+                      size="sm"
+                      style={{ marginTop: spacing.sm }}
+                      onPress={() => openRegularize(log)}
+                    />
                   ) : null}
                 </View>
-              ) : log.canRegularize ? (
-                <Button
-                  title="Regularize"
-                  variant="outline"
-                  size="sm"
-                  style={{ marginTop: spacing.sm }}
-                  onPress={() => openRegularize(log)}
-                />
-              ) : null}
-            </Card>
-          );
-        })}
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       {/* Regularization Modal */}
       <Modal visible={Boolean(regLog)} transparent animationType="slide" onRequestClose={() => setRegLog(null)}>
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <SafeAreaView style={styles.modalSheet}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Attendance Regularization</Text>
+              <Text style={styles.modalTitle}>Attendance Regularization Request</Text>
               <TouchableOpacity onPress={() => setRegLog(null)}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </TouchableOpacity>
@@ -372,7 +401,7 @@ export default function FacultyMyAttendanceScreen() {
               />
             </ScrollView>
           </SafeAreaView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -396,7 +425,8 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
   chipTextActive: { color: colors.white },
-  logCard: { marginBottom: spacing.xs + 2 },
+  logRow: { paddingVertical: spacing.sm + 4 },
+  logDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   logTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   logDate: { fontSize: 14, fontWeight: '700', color: colors.text },
   logShift: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },

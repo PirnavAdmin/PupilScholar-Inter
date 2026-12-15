@@ -106,6 +106,7 @@ export function FacultyProvider({ children }) {
         facultyApi.getAcademicYears(),
         facultyApi.getMyTodayStatus(),
         facultyApi.getNotifications({ page: 1, pageSize: 20 }),
+        facultyApi.getUnreadNotificationCount(),
         facultyApi.getMyPermissions(),
       ]);
 
@@ -115,7 +116,8 @@ export function FacultyProvider({ children }) {
       const yearRes = results[3].status === 'fulfilled' ? results[3].value : null;
       const todayRes = results[4].status === 'fulfilled' ? results[4].value : null;
       const notifRes = results[5].status === 'fulfilled' ? results[5].value : null;
-      const permRes = results[6].status === 'fulfilled' ? results[6].value : null;
+      const notifCountRes = results[6].status === 'fulfilled' ? results[6].value : null;
+      const permRes = results[7].status === 'fulfilled' ? results[7].value : null;
 
       if (
         results[0].status === 'rejected' &&
@@ -134,26 +136,102 @@ export function FacultyProvider({ children }) {
       const campList = dedupList(
         extractList(campRes, ['campuses']),
         (c) => c.campusId || c.id || c.campusCode || c.campusName || c.name
-      );
+      ).filter((c) => c.isActive !== false && String(c.status || '').toLowerCase() !== 'inactive');
+
       const boardList = dedupList(
         extractList(boardRes, ['boards']),
         (b) => b.boardId || b.id || b.boardCode || b.boardName || b.name
-      );
+      ).filter((b) => b.isActive !== false && b.status !== false);
+
       const yearList = dedupList(
         extractList(yearRes, ['academicYears']),
-        (y) => y.academicYearId || y.id || y.yearName || y.name
-      );
-      setCampuses(campList);
-      setBoards(boardList);
+        (y) => y.academicYearId || y.id || `${y.boardId || ''}-${y.yearName || y.academicYearName || y.name}`
+      ).filter((y) => y.isActive !== false && String(y.status || '').toLowerCase() !== 'inactive');
+
+      const loadedProfile = profRes?.data || null;
+
+      // Restrict campuses to ONLY those assigned to this faculty member
+      let filteredCampuses = campList;
+      if (Array.isArray(loadedProfile?.assignedCampuses) && loadedProfile.assignedCampuses.length > 0) {
+        const idSet = new Set(loadedProfile.assignedCampuses.map((c) => String(c.id ?? c.campusId)).filter(Boolean));
+        const matched = campList.filter((c) => idSet.has(String(c.id ?? c.campusId)));
+        filteredCampuses =
+          matched.length > 0
+            ? matched
+            : dedupList(loadedProfile.assignedCampuses, (c) => c.id ?? c.campusId);
+      } else {
+        const assignedCampIds =
+          Array.isArray(loadedProfile?.assignedCampusIds) && loadedProfile.assignedCampusIds.length > 0
+            ? loadedProfile.assignedCampusIds
+            : Array.isArray(user?.assignedCampusIds) && user.assignedCampusIds.length > 0
+            ? user.assignedCampusIds
+            : loadedProfile?.campusId || user?.campusId
+            ? [loadedProfile?.campusId ?? user?.campusId]
+            : null;
+        if (assignedCampIds) {
+          const idSet = new Set(assignedCampIds.map(String));
+          const matched = campList.filter((c) => idSet.has(String(c.id ?? c.campusId)));
+          if (matched.length > 0) filteredCampuses = matched;
+        }
+      }
+
+      // Restrict boards to ONLY those assigned to this faculty member
+      let filteredBoards = boardList;
+      if (Array.isArray(loadedProfile?.assignedBoards) && loadedProfile.assignedBoards.length > 0) {
+        const idSet = new Set(loadedProfile.assignedBoards.map((b) => String(b.id ?? b.boardId)).filter(Boolean));
+        const matched = boardList.filter((b) => idSet.has(String(b.id ?? b.boardId)));
+        filteredBoards =
+          matched.length > 0
+            ? matched
+            : dedupList(loadedProfile.assignedBoards, (b) => b.id ?? b.boardId);
+      } else {
+        const assignedBoardIds =
+          Array.isArray(loadedProfile?.assignedBoardIds) && loadedProfile.assignedBoardIds.length > 0
+            ? loadedProfile.assignedBoardIds
+            : Array.isArray(user?.assignedBoardIds) && user.assignedBoardIds.length > 0
+            ? user.assignedBoardIds
+            : loadedProfile?.boardId || user?.boardId
+            ? [loadedProfile?.boardId ?? user?.boardId]
+            : null;
+        if (assignedBoardIds) {
+          const idSet = new Set(assignedBoardIds.map(String));
+          const matched = boardList.filter((b) => idSet.has(String(b.id ?? b.boardId)));
+          if (matched.length > 0) filteredBoards = matched;
+        }
+      }
+
+      setCampuses(filteredCampuses);
+      setBoards(filteredBoards);
       setAcademicYears(yearList);
 
-      if (campList.length > 0) setSelectedCampus((prev) => prev || campList[0]);
-      if (boardList.length > 0) setSelectedBoard((prev) => prev || boardList[0]);
-      if (yearList.length > 0) setSelectedAcademicYear((prev) => prev || yearList[0]);
+      if (filteredCampuses.length > 0) {
+        setSelectedCampus((prev) => {
+          if (prev && filteredCampuses.some((c) => String(c.id ?? c.campusId) === String(prev.id ?? prev.campusId))) {
+            return prev;
+          }
+          return filteredCampuses[0];
+        });
+      } else {
+        setSelectedCampus(null);
+      }
+
+      if (filteredBoards.length > 0) {
+        setSelectedBoard((prev) => {
+          if (prev && filteredBoards.some((b) => String(b.id ?? b.boardId) === String(prev.id ?? prev.boardId))) {
+            return prev;
+          }
+          return filteredBoards[0];
+        });
+      } else {
+        setSelectedBoard(null);
+      }
 
       if (todayRes?.data) setTodayAttendance(todayRes.data);
 
-      if (typeof notifRes?.unreadCount === 'number') {
+      const serverUnread = notifCountRes?.data?.unreadCount ?? notifCountRes?.data;
+      if (typeof serverUnread === 'number') {
+        setUnreadNotifications(serverUnread);
+      } else if (typeof notifRes?.unreadCount === 'number') {
         setUnreadNotifications(notifRes.unreadCount);
       } else {
         const notifs = Array.isArray(notifRes?.data) ? notifRes.data : [];
@@ -215,6 +293,62 @@ export function FacultyProvider({ children }) {
     [permissions]
   );
 
+  // Filter academic years to ONLY those assigned (if explicit) and scoped to active Campus + Board
+  const scopedAcademicYears = useMemo(() => {
+    let list = academicYears;
+    if (Array.isArray(profile?.assignedAcademicYears) && profile.assignedAcademicYears.length > 0) {
+      const idSet = new Set(profile.assignedAcademicYears.map((y) => String(y.id ?? y.academicYearId)).filter(Boolean));
+      const matched = list.filter((y) => idSet.has(String(y.id ?? y.academicYearId)));
+      if (matched.length > 0) list = matched;
+    } else {
+      const assignedIds =
+        Array.isArray(profile?.assignedAcademicYearIds) && profile.assignedAcademicYearIds.length > 0
+          ? profile.assignedAcademicYearIds
+          : Array.isArray(user?.assignedAcademicYearIds) && user.assignedAcademicYearIds.length > 0
+          ? user.assignedAcademicYearIds
+          : profile?.academicYearId || user?.academicYearId
+          ? [profile?.academicYearId ?? user?.academicYearId]
+          : null;
+      if (assignedIds) {
+        const idSet = new Set(assignedIds.map(String));
+        const matched = list.filter((y) => idSet.has(String(y.id ?? y.academicYearId)));
+        if (matched.length > 0) list = matched;
+      }
+    }
+
+    const activeCampId = selectedCampus?.id ?? selectedCampus?.campusId;
+    const activeBoardId = selectedBoard?.boardId ?? selectedBoard?.id;
+    const byContext = list.filter((y) => {
+      const matchCamp = !activeCampId || !y.campusId || String(y.campusId) === String(activeCampId);
+      const matchBoard = !activeBoardId || !y.boardId || String(y.boardId) === String(activeBoardId);
+      return matchCamp && matchBoard;
+    });
+    return byContext.length > 0 ? byContext : list;
+  }, [academicYears, profile, user, selectedCampus, selectedBoard]);
+
+  // Keep selectedAcademicYear valid inside scopedAcademicYears (prefer current active calendar year)
+  useEffect(() => {
+    if (scopedAcademicYears.length === 0) return;
+    const curId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.id;
+    if (curId && scopedAcademicYears.some((y) => String(y.academicYearId ?? y.id) === String(curId))) {
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const currentMatch =
+      scopedAcademicYears.find(
+        (y) =>
+          y.startDate &&
+          y.endDate &&
+          String(y.startDate).slice(0, 10) <= todayIso &&
+          String(y.endDate).slice(0, 10) >= todayIso
+      ) ||
+      scopedAcademicYears.find((y) =>
+        String(y.academicYearName || y.yearName || y.name || '').includes(String(new Date().getFullYear()))
+      ) ||
+      scopedAcademicYears[0];
+    if (currentMatch) setSelectedAcademicYear(currentMatch);
+  }, [scopedAcademicYears, selectedAcademicYear]);
+
   const value = useMemo(
     () => ({
       staffId,
@@ -223,7 +357,7 @@ export function FacultyProvider({ children }) {
       photoUrl,
       campuses,
       boards,
-      academicYears,
+      academicYears: scopedAcademicYears,
       selectedCampus,
       setSelectedCampus,
       selectedBoard,
@@ -248,7 +382,7 @@ export function FacultyProvider({ children }) {
       photoUrl,
       campuses,
       boards,
-      academicYears,
+      scopedAcademicYears,
       selectedCampus,
       selectedBoard,
       selectedAcademicYear,

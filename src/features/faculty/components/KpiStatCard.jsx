@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from '../../../components/Card';
+import Cms3DIcon from './Cms3DIcon';
 import { colors, spacing, borderRadius } from '../../../utils/theme';
 
 export default function KpiStatCard({
@@ -10,6 +11,7 @@ export default function KpiStatCard({
   subtitle,
   badge,
   icon = 'stats-chart-outline',
+  icon3d,
   color = colors.primary,
   fullWidth = false,
   onPress,
@@ -22,7 +24,11 @@ export default function KpiStatCard({
     >
       <View style={styles.topRow}>
         <View style={[styles.iconWrap, { backgroundColor: `${color}15` }]}>
-          <Ionicons name={icon} size={18} color={color} />
+          {icon3d ? (
+            <Cms3DIcon name={icon3d} size={26} />
+          ) : (
+            <Ionicons name={icon} size={18} color={color} />
+          )}
         </View>
         {badge ? (
           <View style={[styles.badgePill, { backgroundColor: `${color}12`, borderColor: `${color}30` }]}>

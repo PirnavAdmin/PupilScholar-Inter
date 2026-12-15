@@ -229,6 +229,9 @@ export const facultyApi = {
   getPayslipById: (payslipId) =>
     liveRequest(() => apiClient.get(`v1/Payroll/payslips/${payslipId}`)),
 
+  getPayslipPdfUrl: (payslipId) =>
+    payslipId ? resolveBackendUrl(`/api/v1/Payroll/payslips/${encodeURIComponent(payslipId)}/download-pdf`) : '',
+
   // Reimbursements
   getMyClaims: (params = {}) =>
     liveRequest(() => apiClient.get('v1/reimbursements/my-claims', { params })),

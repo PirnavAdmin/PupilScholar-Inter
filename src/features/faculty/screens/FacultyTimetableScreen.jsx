@@ -7,12 +7,17 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
+import Button from '../../../components/Button';
+import KpiStatCard from '../components/KpiStatCard';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 const DAYS = [
@@ -98,9 +103,11 @@ export default function FacultyTimetableScreen({ navigation }) {
   const [slots, setSlots] = useState([]);
   const [periodDefs, setPeriodDefs] = useState([]);
   const [workload, setWorkload] = useState(null);
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(null);
 
   const loadTimetable = useCallback(async () => {
     if (!staffId) {
@@ -251,10 +258,10 @@ export default function FacultyTimetableScreen({ navigation }) {
     .filter(Boolean)
     .join(' • ');
 
-  const renderSlotCard = (row) => {
+  const renderSlotRow = (row, isLast) => {
     if (row.isBreak) {
       return (
-        <View key={row._key} style={styles.breakRow}>
+        <View key={row._key} style={[styles.breakRow, !isLast && styles.rowDivider]}>
           <Ionicons name="cafe-outline" size={16} color={colors.textSecondary} />
           <Text style={styles.breakLabel}>{row.label}</Text>
           <Text style={styles.breakTime}>
@@ -275,7 +282,12 @@ export default function FacultyTimetableScreen({ navigation }) {
         : 'default';
 
     return (
-      <Card key={row._key} style={styles.slotCard} padding={spacing.md}>
+      <TouchableOpacity
+        key={row._key}
+        activeOpacity={0.78}
+        onPress={() => setSelectedSlot(row)}
+        style={[styles.slotRow, !isLast && styles.rowDivider]}
+      >
         <View style={styles.slotHeader}>
           <View style={styles.periodPill}>
             <Text style={styles.periodPillText}>Period {row.periodNum}</Text>
@@ -291,24 +303,24 @@ export default function FacultyTimetableScreen({ navigation }) {
           {row.subjectCode ? ` (${row.subjectCode})` : ''}
         </Text>
 
-        <View style={styles.metaRow}>
-          <View style={styles.metaItem}>
-            <Ionicons name="people-outline" size={14} color={colors.textSecondary} />
-            <Text style={styles.metaText}>
-              {row.sectionName}
-              {row.groupName ? ` • ${row.groupName}` : ''}
-            </Text>
-          </View>
-          {row.room ? (
+        <View style={styles.metaFooter}>
+          <View style={styles.metaRow}>
             <View style={styles.metaItem}>
-              <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.metaText}>Room {row.room}</Text>
+              <Ionicons name="people-outline" size={14} color={colors.textSecondary} />
+              <Text style={styles.metaText}>
+                {row.sectionName}
+                {row.groupName ? ` • ${row.groupName}` : ''}
+              </Text>
             </View>
-          ) : null}
-        </View>
+            {row.room ? (
+              <View style={styles.metaItem}>
+                <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                <Text style={styles.metaText}>Room {row.room}</Text>
+              </View>
+            ) : null}
+          </View>
 
-        {row.sectionId ? (
-          <View style={styles.actionRow}>
+          {row.sectionId ? (
             <TouchableOpacity
               style={styles.quickBtn}
               onPress={() =>
@@ -316,18 +328,21 @@ export default function FacultyTimetableScreen({ navigation }) {
               }
             >
               <Ionicons name="checkbox-outline" size={14} color={colors.primary} />
-              <Text style={styles.quickBtnText}>Mark Attendance</Text>
+              <Text style={styles.quickBtnText}>Attendance</Text>
             </TouchableOpacity>
-          </View>
-        ) : null}
-      </Card>
+          ) : null}
+        </View>
+      </TouchableOpacity>
     );
   };
 
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[
+        styles.container,
+        { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+      ]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -347,22 +362,38 @@ export default function FacultyTimetableScreen({ navigation }) {
 
       {/* Workload & Summary KPIs (Wrapped 2x2 grid) */}
       <View style={styles.kpiGrid}>
-        <Card style={styles.kpiCard} padding={spacing.sm}>
-          <Text style={styles.kpiValue}>{metrics.weeklyPeriods}</Text>
-          <Text style={styles.kpiLabel}>Weekly Periods</Text>
-        </Card>
-        <Card style={styles.kpiCard} padding={spacing.sm}>
-          <Text style={styles.kpiValue}>{metrics.todayCount}</Text>
-          <Text style={styles.kpiLabel}>Today's Lectures</Text>
-        </Card>
-        <Card style={styles.kpiCard} padding={spacing.sm}>
-          <Text style={styles.kpiValue}>{metrics.uniqueSections}</Text>
-          <Text style={styles.kpiLabel}>Sections</Text>
-        </Card>
-        <Card style={styles.kpiCard} padding={spacing.sm}>
-          <Text style={styles.kpiValue}>{metrics.uniqueSubjects}</Text>
-          <Text style={styles.kpiLabel}>Subjects</Text>
-        </Card>
+        <KpiStatCard
+          title="Periods / Week"
+          value={metrics.weeklyPeriods}
+          subtitle="Assigned weekly"
+          icon="calendar-outline"
+          icon3d="timetable"
+          color={colors.primary}
+        />
+        <KpiStatCard
+          title="Today's Lectures"
+          value={metrics.todayCount}
+          subtitle="Scheduled today"
+          icon="time-outline"
+          icon3d="teaching-staff"
+          color={colors.success}
+        />
+        <KpiStatCard
+          title="Sections"
+          value={metrics.uniqueSections}
+          subtitle="Active sections"
+          icon="people-outline"
+          icon3d="total-sections"
+          color={colors.secondary}
+        />
+        <KpiStatCard
+          title="Subjects"
+          value={metrics.uniqueSubjects}
+          subtitle="Subjects taught"
+          icon="book-outline"
+          icon3d="subjects"
+          color="#7C3AED"
+        />
       </View>
 
       {/* Wrapped Day Switcher — zero horizontal scrolling */}
@@ -423,15 +454,100 @@ export default function FacultyTimetableScreen({ navigation }) {
         </Card>
       ) : (
         visibleDays.map((group) => (
-          <View key={group.day} style={styles.dayGroup}>
-            <Text style={styles.dayHeading}>
-              {group.day}
-              {group.day === getTodayDayName() ? ' (Today)' : ''}
-            </Text>
-            {group.rows.map(renderSlotCard)}
-          </View>
+          <Card key={group.day} style={styles.dayCard} padding={spacing.md}>
+            <View style={styles.dayHeaderRow}>
+              <Text style={styles.dayHeading}>
+                {group.day}
+                {group.day === getTodayDayName() ? ' (Today)' : ''}
+              </Text>
+              <Badge
+                text={`${group.rows.filter((r) => !r.isBreak).length} periods`}
+                variant="info"
+              />
+            </View>
+            {group.rows.map((r, i) => renderSlotRow(r, i === group.rows.length - 1))}
+          </Card>
         ))
       )}
+
+      {/* Lecture Details Modal (matching Web FacultyTimetable.jsx) */}
+      <Modal
+        visible={Boolean(selectedSlot)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedSlot(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <SafeAreaView style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>Lecture Details</Text>
+              <TouchableOpacity onPress={() => setSelectedSlot(null)}>
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.modalBody}>
+              <Text style={styles.modalSubjectTitle}>
+                {selectedSlot?.subjectName || 'Subject'}
+                {selectedSlot?.subjectCode ? ` (${selectedSlot.subjectCode})` : ''}
+              </Text>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLbl}>Day</Text>
+                <Text style={styles.detailVal}>{selectedSlot?.day || '--'}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLbl}>Period</Text>
+                <Text style={styles.detailVal}>
+                  {selectedSlot?.periodName || `Period ${selectedSlot?.periodNum ?? '--'}`}
+                </Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLbl}>Time</Text>
+                <Text style={styles.detailVal}>
+                  {formatDisplayTime(selectedSlot?.startTime)} – {formatDisplayTime(selectedSlot?.endTime)}
+                </Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLbl}>Section &amp; Group</Text>
+                <Text style={styles.detailVal}>
+                  {[selectedSlot?.groupName, selectedSlot?.sectionName].filter(Boolean).join(' • ') || '--'}
+                </Text>
+              </View>
+              {selectedSlot?.academicLevelName ? (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLbl}>Academic Level</Text>
+                  <Text style={styles.detailVal}>{selectedSlot.academicLevelName}</Text>
+                </View>
+              ) : null}
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLbl}>Classroom / Venue</Text>
+                <Text style={styles.detailVal}>
+                  {selectedSlot?.room ? `Room ${selectedSlot.room}` : 'TBA'}
+                </Text>
+              </View>
+              {selectedSlot?.remarks ? (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLbl}>Remarks</Text>
+                  <Text style={styles.detailVal}>{selectedSlot.remarks}</Text>
+                </View>
+              ) : null}
+
+              <View style={{ marginTop: spacing.md }}>
+                {selectedSlot?.sectionId ? (
+                  <Button
+                    title="Go to Class →"
+                    variant="primary"
+                    onPress={() => {
+                      const secId = selectedSlot.sectionId;
+                      setSelectedSlot(null);
+                      navigation.navigate('AttendanceTab', { sectionId: secId });
+                    }}
+                  />
+                ) : null}
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -453,15 +569,9 @@ const styles = StyleSheet.create({
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
   },
-  kpiCard: {
-    width: '48.8%',
-    alignItems: 'center',
-  },
-  kpiValue: { ...typography.h2, color: colors.primary, fontSize: 20 },
-  kpiLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   dayWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -479,14 +589,25 @@ const styles = StyleSheet.create({
   dayChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayChipText: { ...typography.caption, fontWeight: '700', color: colors.textSecondary },
   dayChipTextActive: { color: colors.white },
-  dayGroup: { marginBottom: spacing.md },
-  dayHeading: {
-    ...typography.subtitle,
-    color: colors.text,
-    marginBottom: spacing.xs,
-    fontSize: 15,
+  dayCard: { marginBottom: spacing.md },
+  dayHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  slotCard: { marginBottom: spacing.sm, borderLeftWidth: 4, borderLeftColor: colors.primary },
+  dayHeading: {
+    ...typography.title,
+    color: colors.text,
+    fontSize: 16,
+  },
+  slotRow: { paddingVertical: spacing.sm + 4 },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   slotHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -503,22 +624,22 @@ const styles = StyleSheet.create({
   },
   periodPillText: { ...typography.caption, fontWeight: '700', color: colors.primary },
   timeText: { ...typography.caption, fontWeight: '600', color: colors.textSecondary, flex: 1 },
-  subjectName: { ...typography.subtitle, fontSize: 16, color: colors.text, marginBottom: 6 },
+  subjectName: { ...typography.subtitle, fontSize: 15.5, color: colors.text, marginBottom: 6 },
+  metaFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
   metaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
+    flex: 1,
   },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { ...typography.caption, color: colors.textSecondary },
-  actionRow: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
   quickBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -534,12 +655,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
   },
   breakLabel: { ...typography.caption, fontWeight: '700', color: colors.textSecondary, flex: 1 },
   breakTime: { ...typography.caption, color: colors.textMuted },
@@ -555,4 +672,13 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   retryBtnText: { ...typography.caption, color: colors.white, fontWeight: '700' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: colors.card, borderTopLeftRadius: borderRadius.xl, borderTopRightRadius: borderRadius.xl, maxHeight: '80%' },
+  modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  modalTitle: { ...typography.title, fontSize: 17 },
+  modalBody: { padding: spacing.md, paddingBottom: spacing.xl },
+  modalSubjectTitle: { ...typography.title, fontSize: 17, color: colors.primary, marginBottom: spacing.sm },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  detailLbl: { fontSize: 13, color: colors.textSecondary },
+  detailVal: { fontSize: 13, fontWeight: '700', color: colors.text, maxWidth: '60%', textAlign: 'right' },
 });

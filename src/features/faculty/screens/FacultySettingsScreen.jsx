@@ -7,8 +7,11 @@ import {
   Switch,
   TouchableOpacity,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty } from '../context/FacultyContext';
 import { useAuth } from '../../../context/AuthContext';
 import { facultyApi } from '../services/facultyApi';
@@ -17,16 +20,26 @@ import Input from '../../../components/Input';
 import Button from '../../../components/Button';
 import AcademicContextModal from '../components/AcademicContextModal';
 import SelectSheetModal from '../components/SelectSheetModal';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
 
 const TIMEOUT_OPTIONS = [
   { label: '15 Minutes', value: '15' },
-  { label: '30 Minutes', value: '30' },
-  { label: '60 Minutes', value: '60' },
-  { label: '120 Minutes', value: '120' },
+  { label: '30 Minutes (Recommended)', value: '30' },
+  { label: '1 Hour', value: '60' },
+  { label: '2 Hours', value: '120' },
+];
+
+const ACCENT_OPTIONS = [
+  { label: 'Royal Blue', value: '#1E3A8A' },
+  { label: 'Olive Green', value: '#6F8400' },
+  { label: 'Forest Green', value: '#355E3B' },
+  { label: 'Deep Teal', value: '#0F766E' },
+  { label: 'Royal Violet', value: '#6D28D9' },
 ];
 
 export default function FacultySettingsScreen({ onLogout }) {
+  const insets = useSafeAreaInsets();
   const { profile, selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
   const { logout } = useAuth();
 
@@ -36,6 +49,8 @@ export default function FacultySettingsScreen({ onLogout }) {
     smsAlerts: false,
     timetableReminder: true,
     autoLogoutTimeout: '30',
+    themeMode: 'light',
+    accentColor: colors.primary,
   });
   const [savingPrefs, setSavingPrefs] = useState(false);
 
@@ -73,11 +88,19 @@ export default function FacultySettingsScreen({ onLogout }) {
     };
   }, [newPassword]);
 
+  const metCount = Object.values(pwdChecks).filter(Boolean).length;
+  const strengthLabel =
+    !newPassword ? '' : metCount <= 1 ? 'Weak' : metCount <= 3 ? 'Medium' : 'Strong';
+  const strengthColor =
+    metCount <= 1 ? colors.danger : metCount <= 3 ? colors.warning : colors.success;
+  const strengthPercent = (metCount / 4) * 100;
+
   const allPwdValid =
     pwdChecks.minLength &&
     pwdChecks.hasUpper &&
     pwdChecks.hasNumber &&
     pwdChecks.hasSpecial &&
+    newPassword !== currentPassword &&
     newPassword === confirmPassword &&
     Boolean(currentPassword);
 
@@ -100,6 +123,10 @@ export default function FacultySettingsScreen({ onLogout }) {
     }
     if (!pwdChecks.minLength || !pwdChecks.hasUpper || !pwdChecks.hasNumber || !pwdChecks.hasSpecial) {
       Alert.alert('Weak Password', 'Please satisfy all password strength requirements.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      Alert.alert('Invalid Password', 'New password cannot be the same as your current password.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -152,8 +179,17 @@ export default function FacultySettingsScreen({ onLogout }) {
   const infoCard = staffInfo || profile || {};
 
   return (
-    <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Staff Account Info Card (from v1/staff/settings) */}
         <Card style={styles.card}>
           <Text style={[styles.sectionTitle, { marginBottom: spacing.sm }]}>Staff Profile Info</Text>
@@ -188,7 +224,10 @@ export default function FacultySettingsScreen({ onLogout }) {
         {/* Academic Context Card */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>Academic Context</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Cms3DIcon name="board" size={20} />
+              <Text style={styles.sectionTitle}>Academic Context</Text>
+            </View>
             <Button
               title="Switch"
               size="sm"
@@ -210,17 +249,20 @@ export default function FacultySettingsScreen({ onLogout }) {
           </View>
         </Card>
 
-        {/* Preferences Card */}
+        {/* General Settings Card */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>Notification & App Preferences</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Cms3DIcon name="general-settings" size={20} />
+              <Text style={styles.sectionTitle}>General Settings</Text>
+            </View>
             {savingPrefs ? <Text style={styles.savingHint}>Saving...</Text> : null}
           </View>
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.switchTitle}>Email Alerts</Text>
-              <Text style={styles.switchDesc}>Receive payslip, leave & exam duty notifications by email</Text>
+              <Text style={styles.switchTitle}>Email Attendance Alerts</Text>
+              <Text style={styles.switchDesc}>Receive daily student absent roll-call confirmation emails</Text>
             </View>
             <Switch
               value={Boolean(prefs.emailAlerts)}
@@ -231,8 +273,8 @@ export default function FacultySettingsScreen({ onLogout }) {
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.switchTitle}>SMS Alerts</Text>
-              <Text style={styles.switchDesc}>Urgent timetable substitution & emergency campus SMS</Text>
+              <Text style={styles.switchTitle}>SMS Urgent Alerts</Text>
+              <Text style={styles.switchDesc}>Receive SMS for urgent administrative and exam duty notices</Text>
             </View>
             <Switch
               value={Boolean(prefs.smsAlerts)}
@@ -243,8 +285,8 @@ export default function FacultySettingsScreen({ onLogout }) {
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.switchTitle}>Timetable Reminders</Text>
-              <Text style={styles.switchDesc}>Remind 10 minutes before scheduled lecture periods</Text>
+              <Text style={styles.switchTitle}>Timetable Slot Reminders</Text>
+              <Text style={styles.switchDesc}>Send advance 15-minute reminders before lecture commencement</Text>
             </View>
             <Switch
               value={Boolean(prefs.timetableReminder)}
@@ -255,7 +297,7 @@ export default function FacultySettingsScreen({ onLogout }) {
 
           <TouchableOpacity style={styles.timeoutBtn} onPress={() => setTimeoutSheetOpen(true)}>
             <View>
-              <Text style={styles.switchTitle}>Auto-Logout Timeout</Text>
+              <Text style={styles.switchTitle}>Auto-Logout Inactivity Duration</Text>
               <Text style={styles.switchDesc}>Idle session expiration duration</Text>
             </View>
             <View style={styles.timeoutBadge}>
@@ -263,6 +305,53 @@ export default function FacultySettingsScreen({ onLogout }) {
               <Ionicons name="chevron-down" size={16} color={colors.primary} />
             </View>
           </TouchableOpacity>
+        </Card>
+
+        {/* Themes & Appearance Card (matching Web FacultySettings.jsx) */}
+        <Card style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="color-palette-outline" size={20} color={colors.primary} />
+              <Text style={styles.sectionTitle}>Themes &amp; Appearance</Text>
+            </View>
+          </View>
+          <View style={styles.ctxRow}>
+            <Text style={styles.ctxLabel}>Display Mode</Text>
+            <View style={styles.modeWrap}>
+              {['light', 'dark'].map((mode) => {
+                const active = (prefs.themeMode || 'light') === mode;
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[styles.modeChip, active && styles.modeChipActive]}
+                    onPress={() => handleSavePrefs({ ...prefs, themeMode: mode })}
+                  >
+                    <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>
+                      {mode === 'light' ? 'Light' : 'Dark'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <Text style={[styles.ctxLabel, { marginTop: spacing.sm, marginBottom: spacing.xs }]}>
+            Accent Color Palette
+          </Text>
+          <View style={styles.paletteRow}>
+            {ACCENT_OPTIONS.map((opt) => {
+              const selected = (prefs.accentColor || colors.primary) === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  style={[styles.swatchChip, selected && { borderColor: opt.value, backgroundColor: `${opt.value}14` }]}
+                  onPress={() => handleSavePrefs({ ...prefs, accentColor: opt.value })}
+                >
+                  <View style={[styles.swatchDot, { backgroundColor: opt.value }]} />
+                  <Text style={styles.swatchText}>{opt.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </Card>
 
         {/* Change Password Card */}
@@ -293,10 +382,42 @@ export default function FacultySettingsScreen({ onLogout }) {
           />
 
           <View style={styles.rulesBox}>
+            {newPassword.length > 0 && (
+              <View style={{ marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={styles.ruleText}>Password Strength</Text>
+                  <Text style={[styles.ruleText, { color: strengthColor, fontWeight: '700' }]}>
+                    {strengthLabel}
+                  </Text>
+                </View>
+                <View style={styles.strengthTrack}>
+                  <View
+                    style={[
+                      styles.strengthFill,
+                      { width: `${strengthPercent}%`, backgroundColor: strengthColor },
+                    ]}
+                  />
+                </View>
+              </View>
+            )}
             {renderRule(pwdChecks.minLength, 'At least 6 characters')}
             {renderRule(pwdChecks.hasUpper, 'At least 1 uppercase letter (A-Z)')}
             {renderRule(pwdChecks.hasNumber, 'At least 1 numeric digit (0-9)')}
             {renderRule(pwdChecks.hasSpecial, 'At least 1 special character (!@#$...)')}
+            {confirmPassword.length > 0 && (
+              <Text
+                style={[
+                  styles.ruleText,
+                  {
+                    marginTop: 4,
+                    fontWeight: '700',
+                    color: newPassword === confirmPassword ? colors.success : colors.danger,
+                  },
+                ]}
+              >
+                {newPassword === confirmPassword ? '✓ Passwords match' : '✕ Passwords do not match'}
+              </Text>
+            )}
           </View>
 
           <Button
@@ -328,7 +449,7 @@ export default function FacultySettingsScreen({ onLogout }) {
         onClose={() => setTimeoutSheetOpen(false)}
         searchable={false}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -347,12 +468,14 @@ const styles = StyleSheet.create({
   ctxRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   ctxLabel: { ...typography.caption, color: colors.textSecondary },
-  ctxVal: { ...typography.body, fontWeight: '600', color: colors.text },
+  ctxVal: { ...typography.body, fontWeight: '600', color: colors.text, flexShrink: 1, maxWidth: '62%', textAlign: 'right' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -386,6 +509,42 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     gap: 4,
   },
+  strengthTrack: {
+    height: 6,
+    backgroundColor: colors.border,
+    borderRadius: borderRadius.full,
+    overflow: 'hidden',
+  },
+  strengthFill: {
+    height: '100%',
+    borderRadius: borderRadius.full,
+  },
   ruleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ruleText: { ...typography.caption, color: colors.textSecondary },
+  modeWrap: { flexDirection: 'row', gap: 6 },
+  modeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  modeChipText: { ...typography.caption, fontWeight: '600', color: colors.textSecondary },
+  modeChipTextActive: { color: colors.white },
+  paletteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  swatchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: borderRadius.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  swatchDot: { width: 12, height: 12, borderRadius: 6 },
+  swatchText: { ...typography.caption, fontWeight: '600', color: colors.text },
 });

@@ -11,15 +11,21 @@ import {
   SafeAreaView,
   Alert,
   TextInput,
+  Share,
+  Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
 import Input from '../../../components/Input';
 import KpiStatCard from '../components/KpiStatCard';
 import SelectSheetModal from '../components/SelectSheetModal';
+import Cms3DIcon from '../components/Cms3DIcon';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import { colors, spacing, typography, borderRadius } from '../../../utils/theme';
@@ -58,6 +64,7 @@ function normalizeClaim(c, idx) {
 }
 
 export default function FacultyReimbursementScreen() {
+  const insets = useSafeAreaInsets();
   const { profile } = useFaculty();
   const [activeTab, setActiveTab] = useState('submit'); // 'submit' | 'my-claims'
   const [claims, setClaims] = useState([]);
@@ -81,7 +88,25 @@ export default function FacultyReimbursementScreen() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [filterFromDate, setFilterFromDate] = useState('');
+  const [filterToDate, setFilterToDate] = useState('');
+  const [filterMinAmt, setFilterMinAmt] = useState('');
+  const [filterMaxAmt, setFilterMaxAmt] = useState('');
   const [detailClaim, setDetailClaim] = useState(null);
+
+  const resetClaimForm = () => {
+    setCategory('Teaching Materials');
+    setOtherCategory('');
+    setExpenseDate(new Date().toISOString().split('T')[0]);
+    setAmount('');
+    setPaymentMethod('Bank Transfer');
+    setOtherPaymentMethod('');
+    setPurpose('');
+    setNotes('');
+    setProofRef('');
+    setDeclaration(false);
+  };
 
   const loadClaims = useCallback(async () => {
     try {
@@ -193,19 +218,45 @@ export default function FacultyReimbursementScreen() {
 
   const filteredClaims = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const minVal = filterMinAmt !== '' ? Number(filterMinAmt) : null;
+    const maxVal = filterMaxAmt !== '' ? Number(filterMaxAmt) : null;
     return claims.filter((c) => {
       if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
       if (categoryFilter !== 'ALL' && c.category !== categoryFilter) return false;
+      const dIso = String(c.expenseDate || '').slice(0, 10);
+      if (filterFromDate.trim() && dIso && dIso < filterFromDate.trim()) return false;
+      if (filterToDate.trim() && dIso && dIso > filterToDate.trim()) return false;
+      if (minVal !== null && !Number.isNaN(minVal) && Number(c.amount || 0) < minVal) return false;
+      if (maxVal !== null && !Number.isNaN(maxVal) && Number(c.amount || 0) > maxVal) return false;
       if (q) {
         const hay = `${c.claimId} ${c.category} ${c.purpose} ${c.paymentMethod}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [claims, statusFilter, categoryFilter, searchQuery]);
+  }, [claims, statusFilter, categoryFilter, searchQuery, filterFromDate, filterToDate, filterMinAmt, filterMaxAmt]);
+
+  const handleExportCsv = async () => {
+    try {
+      const header = 'Claim ID,Category,Expense Date,Amount,Status,Payment Method,Purpose';
+      const rows = filteredClaims.map(
+        (c) =>
+          `${c.claimId},"${c.category}",${String(c.expenseDate || '').slice(0, 10)},${c.amount},${c.status},"${c.paymentMethod}","${String(c.purpose || '').replace(/"/g, '""')}"`
+      );
+      await Share.share({
+        title: 'My Reimbursement Claims',
+        message: [header, ...rows].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Export Failed', err?.message || 'Unable to share claims summary.');
+    }
+  };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <View style={styles.segmentWrap}>
         {[
           { key: 'submit', label: 'Submit Claim' },
@@ -225,7 +276,10 @@ export default function FacultyReimbursementScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
@@ -235,21 +289,28 @@ export default function FacultyReimbursementScreen() {
             value={summary.total}
             subtitle={`₹${summary.totalAmount.toLocaleString('en-IN')}`}
             icon="receipt-outline"
+            icon3d="reimbursement"
             color={colors.primary}
           />
-          <KpiStatCard title="Pending" value={summary.pending} subtitle="Awaiting review" icon="time-outline" color={colors.warning} />
-          <KpiStatCard title="Approved" value={summary.approved} subtitle="Sanctioned / Paid" icon="checkmark-circle-outline" color={colors.success} />
-          <KpiStatCard title="Rejected" value={summary.rejected} subtitle="Declined" icon="close-circle-outline" color={colors.danger} />
+          <KpiStatCard title="Pending Claims" value={summary.pending} subtitle="Awaiting review" icon="time-outline" icon3d="timetable" color={colors.warning} />
+          <KpiStatCard title="Approved Claims" value={summary.approved} subtitle="Payables in Account" icon="checkmark-circle-outline" icon3d="results" color={colors.success} />
+          <KpiStatCard title="Rejected Claims" value={summary.rejected} subtitle="Declined claims" icon="close-circle-outline" icon3d="fee-management" color={colors.danger} />
         </View>
 
         {activeTab === 'submit' ? (
           <Card padding={spacing.md}>
-            <Text style={styles.sectionTitle}>1. Verified Faculty Details</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Cms3DIcon name="reimbursement" size={20} />
+                <Text style={styles.sectionTitle}>Section 1: Faculty Details</Text>
+              </View>
+              <Button title="Clear Form" variant="ghost" size="sm" onPress={resetClaimForm} />
+            </View>
             <Text style={styles.verifiedMeta}>
               {profile?.fullName || 'Faculty'} • {profile?.employeeId || '--'} • {profile?.department || '--'}
             </Text>
 
-            <Text style={[styles.sectionTitle, { marginTop: spacing.md }]}>2. Expense Details</Text>
+            <Text style={[styles.sectionTitle, { marginTop: spacing.md }]}>Section 2: Expense Details</Text>
             <TouchableOpacity style={styles.pickerBox} onPress={() => setPickerType('category')}>
               <View>
                 <Text style={styles.pickerLbl}>Expense Category</Text>
@@ -323,74 +384,173 @@ export default function FacultyReimbursementScreen() {
           </Card>
         ) : (
           <>
-            <View style={styles.searchBox}>
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search claim ID, category, or purpose..."
-                placeholderTextColor={colors.textMuted}
-                style={styles.searchInput}
-              />
-            </View>
+            {/* Unified Filter Card */}
+            <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search claim ID, category, or purpose..."
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.searchInput}
+                />
+              </View>
 
-            <View style={styles.filterRow}>
-              {['ALL', 'Pending', 'Under Review', 'Approved', 'Paid', 'Rejected'].map((st) => {
-                const active = statusFilter === st;
-                return (
-                  <TouchableOpacity
-                    key={st}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setStatusFilter(st)}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{st}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {filterCategoryOptions.length > 1 && (
               <View style={styles.filterRow}>
-                {filterCategoryOptions.map((cat) => {
-                  const active = categoryFilter === cat;
+                {['ALL', 'Pending', 'Under Review', 'Approved', 'Paid', 'Rejected'].map((st) => {
+                  const active = statusFilter === st;
                   return (
                     <TouchableOpacity
-                      key={cat}
-                      style={[styles.chip, active && styles.catChipActive]}
-                      onPress={() => setCategoryFilter(cat)}
+                      key={st}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => setStatusFilter(st)}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{st}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-            )}
 
-            {filteredClaims.length === 0 ? (
-              <Card padding={spacing.lg} style={{ alignItems: 'center' }}>
-                <Ionicons name="receipt-outline" size={32} color={colors.textMuted} />
-                <Text style={[styles.claimAmt, { fontSize: 15, marginTop: spacing.xs }]}>
-                  No Matching Claims
-                </Text>
-              </Card>
-            ) : (
-              filteredClaims.map((c) => (
-                <Card key={c.id || c.claimId} style={styles.claimCard} padding={spacing.md} onPress={() => setDetailClaim(c)}>
-                  <View style={styles.claimTop}>
+              {filterCategoryOptions.length > 1 && (
+                <View style={styles.filterRow}>
+                  {filterCategoryOptions.map((cat) => {
+                    const active = categoryFilter === cat;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        style={[styles.chip, active && styles.catChipActive]}
+                        onPress={() => setCategoryFilter(cat)}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={styles.extActionRow}>
+                <Button
+                  title={showAdvancedFilters ? 'Hide Filters' : 'More Filters'}
+                  variant="outline"
+                  size="sm"
+                  style={{ flex: 1 }}
+                  onPress={() => setShowAdvancedFilters((v) => !v)}
+                />
+                <Button
+                  title="Export CSV"
+                  variant="secondary"
+                  size="sm"
+                  style={{ flex: 1 }}
+                  onPress={handleExportCsv}
+                />
+                {(searchQuery.trim() ||
+                  statusFilter !== 'ALL' ||
+                  categoryFilter !== 'ALL' ||
+                  filterFromDate.trim() ||
+                  filterToDate.trim() ||
+                  filterMinAmt.trim() ||
+                  filterMaxAmt.trim()) ? (
+                  <Button
+                    title="Reset"
+                    variant="danger"
+                    size="sm"
+                    onPress={() => {
+                      setSearchQuery('');
+                      setStatusFilter('ALL');
+                      setCategoryFilter('ALL');
+                      setFilterFromDate('');
+                      setFilterToDate('');
+                      setFilterMinAmt('');
+                      setFilterMaxAmt('');
+                    }}
+                  />
+                ) : null}
+              </View>
+
+              {showAdvancedFilters && (
+                <View style={styles.advBox}>
+                  <View style={styles.advRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.claimId}>{c.claimId} • {c.category}</Text>
-                      <Text style={styles.claimAmt}>₹{Number(c.amount || 0).toLocaleString('en-IN')}</Text>
+                      <Input
+                        label="Expense From Date"
+                        placeholder="YYYY-MM-DD"
+                        value={filterFromDate}
+                        onChangeText={setFilterFromDate}
+                      />
                     </View>
-                    <Badge text={c.status} variant={claimVariant(c.status)} />
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label="Expense To Date"
+                        placeholder="YYYY-MM-DD"
+                        value={filterToDate}
+                        onChangeText={setFilterToDate}
+                      />
+                    </View>
                   </View>
-                  <Text style={styles.claimPurpose} numberOfLines={2}>{c.purpose}</Text>
-                  <Text style={styles.claimMeta}>
-                    Expense Date: {String(c.expenseDate).slice(0, 10)}
-                    {c.approvedAmount !== null ? ` • Approved: ₹${c.approvedAmount.toLocaleString('en-IN')}` : ''}
+                  <View style={styles.advRow}>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label="Min Amount (₹)"
+                        placeholder="0"
+                        keyboardType="numeric"
+                        value={filterMinAmt}
+                        onChangeText={setFilterMinAmt}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label="Max Amount (₹)"
+                        placeholder="50000"
+                        keyboardType="numeric"
+                        value={filterMaxAmt}
+                        onChangeText={setFilterMaxAmt}
+                      />
+                    </View>
+                  </View>
+                </View>
+              )}
+            </Card>
+
+            {/* Unified My Claims Card */}
+            <Card padding={spacing.md}>
+              <Text style={[styles.sectionTitle, { marginBottom: spacing.xs }]}>
+                My Claims ({filteredClaims.length})
+              </Text>
+              {filteredClaims.length === 0 ? (
+                <View style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
+                  <Ionicons name="receipt-outline" size={32} color={colors.textMuted} />
+                  <Text style={[styles.claimAmt, { fontSize: 15, marginTop: spacing.xs }]}>
+                    No Matching Claims
                   </Text>
-                </Card>
-              ))
-            )}
+                </View>
+              ) : (
+                filteredClaims.map((c, idx) => {
+                  const isLast = idx === filteredClaims.length - 1;
+                  return (
+                    <TouchableOpacity
+                      key={c.id || c.claimId}
+                      style={[styles.claimRow, !isLast && styles.claimDivider]}
+                      activeOpacity={0.75}
+                      onPress={() => setDetailClaim(c)}
+                    >
+                      <View style={styles.claimTop}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.claimId}>{c.claimId} • {c.category}</Text>
+                          <Text style={styles.claimAmt}>₹{Number(c.amount || 0).toLocaleString('en-IN')}</Text>
+                        </View>
+                        <Badge text={c.status} variant={claimVariant(c.status)} />
+                      </View>
+                      <Text style={styles.claimPurpose} numberOfLines={2}>{c.purpose}</Text>
+                      <Text style={styles.claimMeta}>
+                        Expense Date: {String(c.expenseDate).slice(0, 10)}
+                        {c.approvedAmount !== null ? ` • Approved: ₹${c.approvedAmount.toLocaleString('en-IN')}` : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </Card>
           </>
         )}
       </ScrollView>
@@ -486,11 +646,24 @@ export default function FacultyReimbursementScreen() {
                   <Text style={[styles.claimPurpose, { color: colors.danger }]}>{detailClaim.rejectionReason}</Text>
                 </>
               ) : null}
+              {(detailClaim?.proof?.url || detailClaim?.proofUrl || detailClaim?.receiptUrl) ? (
+                <Button
+                  title="View Receipt"
+                  variant="outline"
+                  style={{ marginTop: spacing.md }}
+                  onPress={() => {
+                    const url = detailClaim?.proof?.url || detailClaim?.proofUrl || detailClaim?.receiptUrl;
+                    Linking.openURL(url).catch(() =>
+                      Alert.alert('Unavailable', 'Could not open receipt link.')
+                    );
+                  }}
+                />
+              ) : null}
             </ScrollView>
           </SafeAreaView>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -520,15 +693,19 @@ const styles = StyleSheet.create({
   declRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   declText: { flex: 1, fontSize: 12, color: colors.textSecondary },
   actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.md, paddingHorizontal: spacing.sm, paddingVertical: 8, marginBottom: spacing.sm },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.md, paddingHorizontal: spacing.sm, paddingVertical: 8, marginBottom: spacing.sm },
   searchInput: { flex: 1, ...typography.body, color: colors.text, paddingVertical: 0 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.sm },
-  chip: { paddingHorizontal: spacing.sm + 2, paddingVertical: spacing.xs + 2, borderRadius: borderRadius.sm, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  extActionRow: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
+  advBox: { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  advRow: { flexDirection: 'row', gap: spacing.xs },
+  chip: { paddingHorizontal: spacing.sm + 2, paddingVertical: spacing.xs + 2, borderRadius: borderRadius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   catChipActive: { backgroundColor: colors.secondary, borderColor: colors.secondary },
   chipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
   chipTextActive: { color: colors.white },
-  claimCard: { marginBottom: spacing.xs + 2 },
+  claimRow: { paddingVertical: spacing.sm + 2 },
+  claimDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   claimTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   claimId: { fontSize: 12, fontWeight: '700', color: colors.secondary },
   claimAmt: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 2 },

@@ -11,9 +11,12 @@ import {
   Alert,
   TextInput,
   Share,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../../../components/Card';
 import Badge from '../../../components/Badge';
 import Button from '../../../components/Button';
@@ -46,18 +49,22 @@ function normalizeDuty(d, idx) {
     ...d,
     id: d.dutyId ?? d.id ?? idx,
     examName: d.examinationName || d.examName || 'Examination Duty',
-    examCode: d.examCode || d.examinationCode || '',
-    examType: d.examCategory || d.examType || 'Regular',
+    examCode: d.examCode || d.examinationCode || d.code || '',
+    examType: d.examCategory || d.examType || d.category || 'Regular',
     subject: d.subjectName || d.subject || 'Subject',
-    date: d.examDate || d.date || '--',
+    date: d.date || d.examDate || '--',
     session: d.session || d.shift || '--',
-    venue: d.hallNumber || d.roomName || d.venue || '--',
+    examHours: d.examHours || d.session || '--',
+    venue: d.hallNumber || d.roomName || d.venue || d.hall || '--',
     reportingTime: d.reportingTime || '--',
+    candidates: d.candidates || '--',
+    role: d.role || 'Invigilator',
     status: d.status || 'Upcoming',
   };
 }
 
 export default function FacultyExamDutiesScreen() {
+  const insets = useSafeAreaInsets();
   const { staffId } = useFaculty();
   const [duties, setDuties] = useState([]);
   const [activeFilter, setActiveFilter] = useState('All');
@@ -182,6 +189,22 @@ export default function FacultyExamDutiesScreen() {
     }
   };
 
+  const handleExportRoster = async () => {
+    try {
+      const header = 'Exam Code,Exam Name,Category,Subject,Date,Session,Reporting Time,Venue,Role,Status';
+      const rows = filtered.map(
+        (d) =>
+          `"${d.examCode || ''}","${d.examName}","${d.examType}","${d.subject}","${d.date}","${d.session}","${d.reportingTime}","${d.venue}","${d.role || 'Invigilator'}","${d.status}"`
+      );
+      await Share.share({
+        title: 'Examination Duties Roster',
+        message: [header, ...rows].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Export Failed', err?.message || 'Could not export roster.');
+    }
+  };
+
   const categories = useMemo(() => {
     const set = new Set(['All']);
     duties.forEach((d) => {
@@ -213,93 +236,135 @@ export default function FacultyExamDutiesScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.kpiGrid}>
-          <KpiStatCard title="Total Duties" value={stats.total} icon="calendar-outline" color={colors.primary} onPress={() => setActiveFilter('All')} />
-          <KpiStatCard title="Today" value={stats.today} icon="alert-circle-outline" color={colors.warning} onPress={() => setActiveFilter('Today')} />
-          <KpiStatCard title="Upcoming" value={stats.upcoming} icon="time-outline" color={colors.secondary} onPress={() => setActiveFilter('Upcoming')} />
-          <KpiStatCard title="Completed" value={stats.completed} icon="checkmark-circle-outline" color={colors.success} onPress={() => setActiveFilter('Completed')} />
+          <KpiStatCard title="Total Duties" value={stats.total} icon="calendar-outline" icon3d="create-exam" color={colors.primary} onPress={() => setActiveFilter('All')} />
+          <KpiStatCard title="Today" value={stats.today} icon="alert-circle-outline" icon3d="timetable" color={colors.warning} onPress={() => setActiveFilter('Today')} />
+          <KpiStatCard title="Upcoming" value={stats.upcoming} icon="time-outline" icon3d="total-sections" color={colors.secondary} onPress={() => setActiveFilter('Upcoming')} />
+          <KpiStatCard title="Completed" value={stats.completed} icon="checkmark-circle-outline" icon3d="results" color={colors.success} onPress={() => setActiveFilter('Completed')} />
         </View>
 
-        <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search exam, subject, hall..."
-            placeholderTextColor={colors.textMuted}
-            style={styles.searchInput}
-          />
-        </View>
+        {/* Unified Search & Filters Card */}
+        <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+          <View style={styles.searchWrap}>
+            <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search exam, subject, hall..."
+              placeholderTextColor={colors.textMuted}
+              style={styles.searchInput}
+            />
+          </View>
 
-        <View style={styles.filterRow}>
-          {['All', 'Today', 'Upcoming', 'Completed', 'Cancelled'].map((tab) => {
-            const active = activeFilter === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setActiveFilter(tab)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{tab}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {categories.length > 1 && (
-          <View style={styles.catRow}>
-            {categories.map((cat) => {
-              const active = categoryFilter === cat;
+          <View style={styles.filterRow}>
+            {['All', 'Today', 'Upcoming', 'Completed', 'Cancelled'].map((tab) => {
+              const active = activeFilter === tab;
               return (
                 <TouchableOpacity
-                  key={cat}
-                  style={[styles.catChip, active && styles.catChipActive]}
-                  onPress={() => setCategoryFilter(cat)}
+                  key={tab}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setActiveFilter(tab)}
                 >
-                  <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{tab}</Text>
                 </TouchableOpacity>
               );
             })}
+            {(search.trim() || activeFilter !== 'All' || categoryFilter !== 'All') ? (
+              <TouchableOpacity
+                style={[styles.chip, { borderColor: colors.danger, backgroundColor: colors.dangerLight }]}
+                onPress={() => {
+                  setSearch('');
+                  setActiveFilter('All');
+                  setCategoryFilter('All');
+                }}
+              >
+                <Text style={[styles.chipText, { color: colors.danger }]}>Reset Filters</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-        )}
 
-        {filtered.length === 0 ? (
-          <Card padding={spacing.lg} style={{ alignItems: 'center' }}>
-            <Ionicons name="ribbon-outline" size={32} color={colors.textMuted} />
-            <Text style={[styles.examName, { marginTop: spacing.xs }]}>No Exam Duties Found</Text>
-          </Card>
-        ) : (
-          filtered.map((d) => (
-            <Card key={d.id} style={styles.card} padding={spacing.md} onPress={() => setSelectedDuty(d)}>
-              <View style={styles.cardHead}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.examCode}>{d.examCode || '--'} • {d.examType}</Text>
-                  <Text style={styles.examName}>{d.examName}</Text>
-                </View>
-                <Badge text={d.status} variant={dutyBadgeVariant(d.status)} />
-              </View>
-              <Text style={styles.subjectText}>{d.subject}</Text>
-              <View style={styles.metaList}>
-                <Text style={styles.metaItem}>Date: {d.date} • {d.session}</Text>
-                <Text style={styles.metaItem}>Reporting: {d.reportingTime}</Text>
-                <Text style={styles.metaItem}>Venue: {d.venue} ({d.role || 'Invigilator'})</Text>
-              </View>
-              <View style={styles.cardActions}>
-                <Button title="Details" variant="outline" size="sm" style={{ flex: 1 }} onPress={() => setSelectedDuty(d)} />
-                <Button title="Duty Slip" variant="outline" size="sm" style={{ flex: 1 }} onPress={() => handleShareSlip(d)} />
-                {d.status === 'Pending Confirmation' && (
-                  <Button title="Confirm" variant="success" size="sm" style={{ flex: 1 }} onPress={() => handleConfirm(d)} />
-                )}
-                {d.status !== 'Completed' && d.status !== 'Cancelled' && (
-                  <Button title="Reassign" variant="secondary" size="sm" style={{ flex: 1 }} onPress={() => openReassignModal(d)} />
-                )}
-              </View>
-            </Card>
-          ))
-        )}
+          {categories.length > 1 && (
+            <View style={[styles.catRow, { marginBottom: 0 }]}>
+              {categories.map((cat) => {
+                const active = categoryFilter === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.catChip, active && styles.catChipActive]}
+                    onPress={() => setCategoryFilter(cat)}
+                  >
+                    <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </Card>
+
+        {/* Unified Examination Duties Card */}
+        <Card padding={spacing.md}>
+          <View style={styles.sectionHeadRow}>
+            <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>
+              Examination Duties &amp; Invigilation ({filtered.length})
+            </Text>
+            {filtered.length > 0 ? (
+              <Button
+                title="Export Roster"
+                variant="outline"
+                size="sm"
+                onPress={handleExportRoster}
+              />
+            ) : null}
+          </View>
+          {filtered.length === 0 ? (
+            <View style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
+              <Ionicons name="ribbon-outline" size={32} color={colors.textMuted} />
+              <Text style={[styles.examName, { marginTop: spacing.xs }]}>No Exam Duties Found</Text>
+            </View>
+          ) : (
+            filtered.map((d, idx) => {
+              const isLast = idx === filtered.length - 1;
+              return (
+                <TouchableOpacity
+                  key={d.id}
+                  style={[styles.dutyRow, !isLast && styles.dutyDivider]}
+                  activeOpacity={0.78}
+                  onPress={() => setSelectedDuty(d)}
+                >
+                  <View style={styles.cardHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.examCode}>{d.examCode || '--'} • {d.examType}</Text>
+                      <Text style={styles.examName}>{d.examName}</Text>
+                    </View>
+                    <Badge text={d.status} variant={dutyBadgeVariant(d.status)} />
+                  </View>
+                  <Text style={styles.subjectText}>{d.subject}</Text>
+                  <View style={styles.metaList}>
+                    <Text style={styles.metaItem}>Date: {d.date} • {d.session}</Text>
+                    <Text style={styles.metaItem}>Reporting: {d.reportingTime}</Text>
+                    <Text style={styles.metaItem}>Venue: {d.venue} ({d.role || 'Invigilator'})</Text>
+                  </View>
+                  <View style={styles.cardActions}>
+                    <Button title="Details" variant="outline" size="sm" style={styles.dutyActionBtn} onPress={() => setSelectedDuty(d)} />
+                    <Button title="Duty Slip" variant="outline" size="sm" style={styles.dutyActionBtn} onPress={() => handleShareSlip(d)} />
+                    {d.status === 'Pending Confirmation' && (
+                      <Button title="Confirm" variant="success" size="sm" style={styles.dutyActionBtn} onPress={() => handleConfirm(d)} />
+                    )}
+                    {d.status !== 'Completed' && d.status !== 'Cancelled' && (
+                      <Button title="Reassign" variant="secondary" size="sm" style={styles.dutyActionBtn} onPress={() => openReassignModal(d)} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </Card>
       </ScrollView>
 
       {/* Duty Detail Modal */}
@@ -342,7 +407,10 @@ export default function FacultyExamDutiesScreen() {
 
       {/* Reassign Duty Modal */}
       <Modal visible={Boolean(reassignDuty)} transparent animationType="slide" onRequestClose={() => setReassignDuty(null)}>
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <SafeAreaView style={styles.modalSheet}>
             <View style={styles.modalHead}>
               <View style={{ flex: 1 }}>
@@ -377,7 +445,7 @@ export default function FacultyExamDutiesScreen() {
               />
             </ScrollView>
           </SafeAreaView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <SelectSheetModal
@@ -408,12 +476,12 @@ const styles = StyleSheet.create({
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
-    height: 46,
+    height: 44,
     gap: 8,
     marginBottom: spacing.sm,
   },
@@ -423,7 +491,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs + 2,
     borderRadius: borderRadius.sm,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -443,14 +511,24 @@ const styles = StyleSheet.create({
   catChipActive: { backgroundColor: colors.secondary, borderColor: colors.secondary },
   catText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
   catTextActive: { color: colors.white },
-  card: { marginBottom: spacing.sm },
+  sectionHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+    marginBottom: spacing.xs,
+  },
+  sectionTitle: { ...typography.title, fontSize: 16, marginBottom: spacing.xs },
+  dutyRow: { paddingVertical: spacing.sm + 4 },
+  dutyDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   examCode: { fontSize: 11, fontWeight: '700', color: colors.secondary },
   examName: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 2 },
   subjectText: { fontSize: 14, fontWeight: '600', color: colors.primary, marginTop: spacing.xs },
   metaList: { marginTop: spacing.xs + 2, gap: 3 },
   metaItem: { fontSize: 12, color: colors.textSecondary },
-  cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.md },
+  cardActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs, marginTop: spacing.md },
+  dutyActionBtn: { width: '48.5%' },
   selectBox: {
     backgroundColor: colors.surface,
     borderWidth: 1,

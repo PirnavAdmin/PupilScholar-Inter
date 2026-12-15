@@ -45,6 +45,7 @@ import FacultyHolidaysScreen from '../features/faculty/screens/FacultyHolidaysSc
 import FacultySettingsScreen from '../features/faculty/screens/FacultySettingsScreen';
 import FacultyNotificationsScreen from '../features/faculty/screens/FacultyNotificationsScreen';
 import FacultyProfileScreen from '../features/faculty/screens/FacultyProfileScreen';
+import FacultyStickyHeader from '../features/faculty/components/FacultyStickyHeader';
 
 // Non-Teaching Staff context and pushable screens
 import { NonTeachingProvider } from '../features/nonTeaching/context/NonTeachingContext';
@@ -190,13 +191,7 @@ function FacultyPortalStack({ onLogout }) {
     <FacultyProvider>
       <FacultyStack.Navigator
         screenOptions={{
-          headerStyle: {
-            backgroundColor: colors.primary,
-          },
-          headerTintColor: colors.white,
-          headerTitleStyle: {
-            fontWeight: '700',
-          },
+          header: (props) => <FacultyStickyHeader {...props} showSearchBar={false} />,
         }}
       >
         <FacultyStack.Screen name="FacultyDrawer" options={{ headerShown: false }}>
@@ -220,17 +215,17 @@ function FacultyPortalStack({ onLogout }) {
         <FacultyStack.Screen
           name="FacultyExamDuties"
           component={FacultyExamDutiesScreen}
-          options={{ title: 'Exam & Invigilation Duties' }}
+          options={{ title: 'Exam Duties' }}
         />
         <FacultyStack.Screen
           name="FacultyMyAttendance"
           component={FacultyMyAttendanceScreen}
-          options={{ title: 'My Attendance & Punch' }}
+          options={{ title: 'My Attendance' }}
         />
         <FacultyStack.Screen
           name="FacultyLeave"
           component={FacultyLeaveScreen}
-          options={{ title: 'Staff Leave Requests' }}
+          options={{ title: 'Staff Leave' }}
         />
         <FacultyStack.Screen
           name="FacultyPayslips"
@@ -240,27 +235,27 @@ function FacultyPortalStack({ onLogout }) {
         <FacultyStack.Screen
           name="FacultyReimbursements"
           component={FacultyReimbursementScreen}
-          options={{ title: 'Reimbursements & Claims' }}
+          options={{ title: 'Reimbursements' }}
         />
         <FacultyStack.Screen
           name="FacultyHolidays"
           component={FacultyHolidaysScreen}
-          options={{ title: 'Holiday Calendar' }}
+          options={{ title: 'Holidays' }}
         />
         <FacultyStack.Screen
           name="FacultyCanteen"
           component={CampusCanteenScreen}
-          options={{ title: 'Campus Canteen' }}
+          options={{ title: 'Canteen' }}
         />
-        <FacultyStack.Screen name="FacultySettings" options={{ title: 'Settings & Security' }}>
+        <FacultyStack.Screen name="FacultySettings" options={{ title: 'Settings' }}>
           {(props) => <FacultySettingsScreen {...props} onLogout={onLogout} />}
         </FacultyStack.Screen>
         <FacultyStack.Screen
           name="FacultyNotifications"
           component={FacultyNotificationsScreen}
-          options={{ title: 'Faculty Alerts' }}
+          options={{ title: 'Notifications' }}
         />
-        <FacultyStack.Screen name="FacultyProfile" options={{ title: 'Faculty Profile' }}>
+        <FacultyStack.Screen name="FacultyProfile" options={{ title: 'My Profile' }}>
           {(props) => <FacultyProfileScreen {...props} onLogout={onLogout} />}
         </FacultyStack.Screen>
       </FacultyStack.Navigator>

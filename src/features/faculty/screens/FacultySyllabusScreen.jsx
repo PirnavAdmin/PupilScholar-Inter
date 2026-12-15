@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFaculty } from '../context/FacultyContext';
 import { facultyApi } from '../services/facultyApi';
 import Card from '../../../components/Card';
@@ -26,9 +27,9 @@ import { colors, spacing, typography, borderRadius } from '../../../utils/theme'
 
 const SUB_TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'setup', label: 'Syllabi' },
+  { key: 'setup', label: 'Syllabus Setup' },
   { key: 'plans', label: 'Teaching Plan' },
-  { key: 'progress', label: 'Progress' },
+  { key: 'progress', label: 'Progress Tracking' },
 ];
 
 const unwrapList = (raw, keys = []) => {
@@ -50,6 +51,7 @@ const statusVariant = (st) => {
 };
 
 export default function FacultySyllabusScreen() {
+  const insets = useSafeAreaInsets();
   const { selectedCampus, selectedBoard, selectedAcademicYear } = useFaculty();
   const [activeTab, setActiveTab] = useState('overview');
   const [search, setSearch] = useState('');
@@ -210,8 +212,10 @@ export default function FacultySyllabusScreen() {
     });
   }, [plans, search, statusFilter]);
 
-  const ovSummary = overview?.summary || overview || {};
-  const sectionSummaries = unwrapList(overview?.sectionSummary || overview?.sections || []);
+  const ovSummary = overview?.kpis || overview?.summary || overview || {};
+  const sectionSummaries = Array.isArray(overview?.sectionProgress?.items)
+    ? overview.sectionProgress.items
+    : unwrapList(overview?.sectionProgress || overview?.sectionSummary || overview?.sections || []);
   const filterStatuses =
     activeTab === 'setup'
       ? ['All', 'Published', 'Draft', 'Inactive']
@@ -241,7 +245,10 @@ export default function FacultySyllabusScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {loading ? (
@@ -253,204 +260,237 @@ export default function FacultySyllabusScreen() {
           <>
             <View style={styles.kpiGrid}>
               <KpiStatCard
-                title="Total Syllabi"
-                value={ovSummary.totalSyllabi ?? syllabi.length}
-                subtitle="Curriculum catalog"
+                title="Total Subjects"
+                value={ovSummary.totalSubjects ?? ovSummary.totalSyllabi ?? syllabi.length}
+                subtitle={`${syllabi.length} syllabi`}
                 icon="book-outline"
+                icon3d="subjects"
                 color={colors.primary}
               />
               <KpiStatCard
-                title="Teaching Plans"
-                value={ovSummary.totalTeachingPlans ?? plans.length}
-                subtitle="Assigned chapters"
+                title="Planned Chapters"
+                value={ovSummary.totalChapters ?? ovSummary.totalTeachingPlans ?? plans.length}
+                subtitle="Assigned plans"
                 icon="layers-outline"
+                icon3d="timetable"
                 color={colors.secondary}
               />
               <KpiStatCard
                 title="Avg Completion"
-                value={`${ovSummary.averageCompletionPercentage ?? ovSummary.completionPercentage ?? 0}%`}
+                value={`${ovSummary.overallSyllabusCompletionPercentage ?? ovSummary.averageCompletionPercentage ?? ovSummary.completionPercentage ?? 0}%`}
                 subtitle="Chapter progress"
                 icon="checkmark-circle-outline"
+                icon3d="results"
                 color={colors.success}
               />
               <KpiStatCard
-                title="Delayed"
-                value={ovSummary.delayedCount ?? ovSummary.delayedPlans ?? 0}
+                title="Delayed Teaching Plans"
+                value={ovSummary.delayedTeachingPlans ?? ovSummary.delayedCount ?? ovSummary.delayedPlans ?? 0}
                 subtitle="Needs attention"
                 icon="alert-circle-outline"
+                icon3d="reports-analytics"
                 color={colors.danger}
               />
             </View>
 
-            <Text style={styles.sectionHeading}>Section Progress Summary</Text>
-            {sectionSummaries.length === 0 ? (
-              <Card>
+            <Card padding={spacing.md}>
+              <Text style={[styles.sectionHeading, { marginBottom: spacing.xs }]}>
+                Section Progress Summary ({sectionSummaries.length})
+              </Text>
+              {sectionSummaries.length === 0 ? (
                 <Text style={styles.mutedText}>
                   No section-wise syllabus summary records yet.
                 </Text>
-              </Card>
-            ) : (
-              sectionSummaries.map((sec, i) => {
-                const pct = Math.min(100, Math.max(0, Number(sec.progressPercentage ?? sec.completionPercentage ?? 0)));
-                return (
-                  <Card key={sec.sectionId || i} style={styles.itemCard}>
-                    <View style={styles.cardHeader}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>
-                          {sec.sectionName || 'Section'} • {sec.subjectName || 'Subject'}
-                        </Text>
-                        <Text style={styles.itemSub}>
-                          Completed {sec.completedChapters ?? 0} / {sec.totalChapters ?? 0} chapters
-                        </Text>
-                      </View>
-                      <Badge text={`${pct}%`} variant={pct >= 75 ? 'success' : pct >= 40 ? 'info' : 'warning'} />
-                    </View>
-                    <View style={styles.progressTrack}>
-                      <View style={[styles.progressFill, { width: `${pct}%` }]} />
-                    </View>
-                  </Card>
-                );
-              })
-            )}
-          </>
-        ) : (
-          <>
-            <View style={styles.searchBox}>
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search title, subject, chapter, section..."
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-
-            <View style={styles.chipWrap}>
-              {filterStatuses.map((st) => {
-                const active = statusFilter === st;
-                return (
-                  <TouchableOpacity
-                    key={st}
-                    style={[styles.filterChip, active && styles.filterChipActive]}
-                    onPress={() => setStatusFilter(st)}
-                  >
-                    <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                      {st}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {activeTab === 'setup' &&
-              (filteredSyllabi.length === 0 ? (
-                <Card style={styles.centerBox}>
-                  <Text style={styles.mutedText}>No syllabus definitions match your filter.</Text>
-                </Card>
               ) : (
-                filteredSyllabi.map((s, idx) => (
-                  <Card
-                    key={s.syllabusId || s.id || idx}
-                    style={styles.itemCard}
-                    onPress={() => openSyllabusDetail(s)}
-                  >
-                    <View style={styles.cardHeader}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>{s.title || s.subjectName}</Text>
-                        <Text style={styles.itemSub}>
-                          {[s.subjectName, s.programName, s.academicLevelName]
-                            .filter(Boolean)
-                            .join(' • ')}
-                        </Text>
-                      </View>
-                      <Badge text={s.status || 'Published'} variant={statusVariant(s.status)} />
-                    </View>
-                    <View style={styles.metaFooter}>
-                      <Text style={styles.metaText}>
-                        Chapters: {s.chapterCount ?? (Array.isArray(s.chapters) ? s.chapters.length : '--')}
-                        {s.version ? ` • v${s.version}` : ''}
-                      </Text>
-                      {s.hasPdf || s.pdfFileName ? (
-                        <TouchableOpacity
-                          onPress={() =>
-                            Linking.openURL(facultyApi.getSyllabusPdfUrl(s.syllabusId ?? s.id)).catch(() =>
-                              Alert.alert('Unavailable', 'Could not open Syllabus PDF.')
-                            )
-                          }
-                        >
-                          <Text style={styles.linkText}>Open PDF</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </Card>
-                ))
-              ))}
-
-            {activeTab === 'plans' &&
-              (filteredPlans.length === 0 ? (
-                <Card style={styles.centerBox}>
-                  <Text style={styles.mutedText}>No teaching plans match your filter.</Text>
-                </Card>
-              ) : (
-                filteredPlans.map((p, idx) => {
-                  const pct = Math.min(100, Math.max(0, Number(p.progressPercentage ?? 0)));
-                  const st = p.displayStatus || p.status || 'Not Started';
+                sectionSummaries.map((sec, i) => {
+                  const pct = Math.min(100, Math.max(0, Number(sec.progressPercentage ?? sec.completionPercentage ?? 0)));
+                  const isLast = i === sectionSummaries.length - 1;
                   return (
-                    <Card key={p.teachingPlanId || idx} style={styles.itemCard}>
+                    <View key={sec.sectionId || i} style={[styles.itemRow, !isLast && styles.rowDivider]}>
                       <View style={styles.cardHeader}>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.itemTitle}>{p.chapterName || p.syllabusTitle}</Text>
+                          <Text style={styles.itemTitle}>
+                            {sec.sectionName || 'Section'} • {sec.subjectName || 'Subject'}
+                          </Text>
                           <Text style={styles.itemSub}>
-                            {p.subjectName} • {p.sectionName}
+                            Completed {sec.completedChapters ?? 0} / {sec.totalChapters ?? 0} chapters
                           </Text>
                         </View>
-                        <Badge text={st} variant={statusVariant(st)} />
+                        <Badge text={`${pct}%`} variant={pct >= 75 ? 'success' : pct >= 40 ? 'info' : 'warning'} />
                       </View>
-                      <Text style={styles.metaText}>
-                        {String(p.plannedStartDate || '').slice(0, 10)} →{' '}
-                        {String(p.plannedCompletionDate || '').slice(0, 10)} •{' '}
-                        {p.estimatedPeriods ?? 0} periods
-                      </Text>
                       <View style={styles.progressTrack}>
                         <View style={[styles.progressFill, { width: `${pct}%` }]} />
                       </View>
-                    </Card>
+                    </View>
                   );
                 })
-              ))}
+              )}
+            </Card>
+          </>
+        ) : (
+          <>
+            <Card padding={spacing.md} style={{ marginBottom: spacing.md }}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+                <TextInput
+                  style={styles.searchInput}
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search title, subject, chapter, section..."
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
 
-            {activeTab === 'progress' &&
-              ((progressRows.length ? progressRows : filteredPlans).length === 0 ? (
-                <Card style={styles.centerBox}>
-                  <Text style={styles.mutedText}>No progress tracking rows available.</Text>
-                </Card>
-              ) : (
-                (progressRows.length ? progressRows : filteredPlans).map((row, idx) => {
-                  const pct = Math.min(100, Math.max(0, Number(row.progressPercentage ?? 0)));
-                  const st = row.displayStatus || row.status || 'In Progress';
+              <View style={[styles.chipWrap, { marginBottom: 0 }]}>
+                {filterStatuses.map((st) => {
+                  const active = statusFilter === st;
                   return (
-                    <Card key={row.teachingPlanId || idx} style={styles.itemCard}>
-                      <View style={styles.cardHeader}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.itemTitle}>{row.chapterName || row.subjectName}</Text>
-                          <Text style={styles.itemSub}>
-                            {row.subjectName} • {row.sectionName}
-                          </Text>
-                        </View>
-                        <Badge text={`${pct}% • ${st}`} variant={statusVariant(st)} />
-                      </View>
-                      <Button
-                        title="Update Progress"
-                        variant="outline"
-                        size="sm"
-                        style={{ marginTop: spacing.sm }}
-                        onPress={() => openProgressEditor(row)}
-                      />
-                    </Card>
+                    <TouchableOpacity
+                      key={st}
+                      style={[styles.filterChip, active && styles.filterChipActive]}
+                      onPress={() => setStatusFilter(st)}
+                    >
+                      <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                        {st}
+                      </Text>
+                    </TouchableOpacity>
                   );
-                })
-              ))}
+                })}
+              </View>
+            </Card>
+
+            {activeTab === 'setup' && (
+              <Card padding={spacing.md}>
+                <Text style={[styles.sectionHeading, { marginBottom: spacing.xs }]}>
+                  Syllabi ({filteredSyllabi.length})
+                </Text>
+                {filteredSyllabi.length === 0 ? (
+                  <View style={styles.centerBox}>
+                    <Text style={styles.mutedText}>No syllabus definitions match your filter.</Text>
+                  </View>
+                ) : (
+                  filteredSyllabi.map((s, idx) => {
+                    const isLast = idx === filteredSyllabi.length - 1;
+                    return (
+                      <TouchableOpacity
+                        key={s.syllabusId || s.id || idx}
+                        style={[styles.itemRow, !isLast && styles.rowDivider]}
+                        activeOpacity={0.75}
+                        onPress={() => openSyllabusDetail(s)}
+                      >
+                        <View style={styles.cardHeader}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.itemTitle}>{s.title || s.subjectName}</Text>
+                            <Text style={styles.itemSub}>
+                              {[s.subjectName, s.programName, s.academicLevelName]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </Text>
+                          </View>
+                          <Badge text={s.status || 'Published'} variant={statusVariant(s.status)} />
+                        </View>
+                        <View style={styles.metaFooter}>
+                          <Text style={styles.metaText}>
+                            Chapters: {s.chapterCount ?? (Array.isArray(s.chapters) ? s.chapters.length : '--')}
+                            {s.version ? ` • v${s.version}` : ''}
+                          </Text>
+                          {s.hasPdf || s.pdfFileName ? (
+                            <TouchableOpacity
+                              onPress={() =>
+                                Linking.openURL(facultyApi.getSyllabusPdfUrl(s.syllabusId ?? s.id)).catch(() =>
+                                  Alert.alert('Unavailable', 'Could not open Syllabus PDF.')
+                                )
+                              }
+                            >
+                              <Text style={styles.linkText}>Open PDF</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </Card>
+            )}
+
+            {activeTab === 'plans' && (
+              <Card padding={spacing.md}>
+                <Text style={[styles.sectionHeading, { marginBottom: spacing.xs }]}>
+                  Teaching Plans ({filteredPlans.length})
+                </Text>
+                {filteredPlans.length === 0 ? (
+                  <View style={styles.centerBox}>
+                    <Text style={styles.mutedText}>No teaching plans match your filter.</Text>
+                  </View>
+                ) : (
+                  filteredPlans.map((p, idx) => {
+                    const pct = Math.min(100, Math.max(0, Number(p.progressPercentage ?? 0)));
+                    const st = p.displayStatus || p.status || 'Not Started';
+                    const isLast = idx === filteredPlans.length - 1;
+                    return (
+                      <View key={p.teachingPlanId || idx} style={[styles.itemRow, !isLast && styles.rowDivider]}>
+                        <View style={styles.cardHeader}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.itemTitle}>{p.chapterName || p.syllabusTitle}</Text>
+                            <Text style={styles.itemSub}>
+                              {p.subjectName} • {p.sectionName}
+                            </Text>
+                          </View>
+                          <Badge text={st} variant={statusVariant(st)} />
+                        </View>
+                        <Text style={styles.metaText}>
+                          {String(p.plannedStartDate || '').slice(0, 10)} →{' '}
+                          {String(p.plannedCompletionDate || '').slice(0, 10)} •{' '}
+                          {p.estimatedPeriods ?? 0} periods
+                        </Text>
+                        <View style={styles.progressTrack}>
+                          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </Card>
+            )}
+
+            {activeTab === 'progress' && (
+              <Card padding={spacing.md}>
+                <Text style={[styles.sectionHeading, { marginBottom: spacing.xs }]}>
+                  Chapter Progress ({(progressRows.length ? progressRows : filteredPlans).length})
+                </Text>
+                {(progressRows.length ? progressRows : filteredPlans).length === 0 ? (
+                  <View style={styles.centerBox}>
+                    <Text style={styles.mutedText}>No progress tracking rows available.</Text>
+                  </View>
+                ) : (
+                  (progressRows.length ? progressRows : filteredPlans).map((row, idx, arr) => {
+                    const pct = Math.min(100, Math.max(0, Number(row.progressPercentage ?? 0)));
+                    const st = row.displayStatus || row.status || 'In Progress';
+                    const isLast = idx === arr.length - 1;
+                    return (
+                      <View key={row.teachingPlanId || idx} style={[styles.itemRow, !isLast && styles.rowDivider]}>
+                        <View style={styles.cardHeader}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.itemTitle}>{row.chapterName || row.subjectName}</Text>
+                            <Text style={styles.itemSub}>
+                              {row.subjectName} • {row.sectionName}
+                            </Text>
+                          </View>
+                          <Badge text={`${pct}% • ${st}`} variant={statusVariant(st)} />
+                        </View>
+                        <Button
+                          title="Update Progress"
+                          variant="outline"
+                          size="sm"
+                          style={{ marginTop: spacing.sm }}
+                          onPress={() => openProgressEditor(row)}
+                        />
+                      </View>
+                    );
+                  })
+                )}
+              </Card>
+            )}
           </>
         )}
       </ScrollView>
@@ -617,12 +657,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: borderRadius.md,
     paddingHorizontal: spacing.md,
-    height: 46,
+    height: 44,
     marginBottom: spacing.sm,
   },
   searchInput: { flex: 1, ...typography.body, color: colors.text },
@@ -636,14 +676,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 4,
     paddingVertical: 6,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   filterChipActive: { backgroundColor: colors.secondary, borderColor: colors.secondary },
   filterChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
   filterChipTextActive: { color: colors.white },
-  itemCard: { marginBottom: spacing.sm },
+  itemRow: { paddingVertical: spacing.sm + 4 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',

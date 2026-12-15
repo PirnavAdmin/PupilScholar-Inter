@@ -11,6 +11,7 @@ import {
   SafeAreaView,
   Alert,
   TextInput,
+  Share,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -103,13 +104,17 @@ function getDailySummaryStatus(morning, afternoon) {
 
 export default function FacultyStudentAttendanceScreen({ route }) {
   const { staffId, selectedBoard, selectedAcademicYear } = useFaculty();
-  const [viewTab, setViewTab] = useState('daily'); // 'daily' | 'monthly' | 'defaulters'
+  const [viewTab, setViewTab] = useState(
+    route?.params?.initialTab || 'daily'
+  ); // 'daily' | 'monthly' | 'defaulters'
   const [attDate, setAttDate] = useState(getTodayIso);
   const nowInit = useMemo(() => new Date(), []);
   const [reportMonth, setReportMonth] = useState(nowInit.getMonth() + 1);
   const [reportYear, setReportYear] = useState(nowInit.getFullYear());
   const [sections, setSections] = useState([]);
   const [groupFilter, setGroupFilter] = useState('All');
+  const [levelFilter, setLevelFilter] = useState('All');
+  const [programFilter, setProgramFilter] = useState('All');
   const [selectedSectionId, setSelectedSectionId] = useState(route?.params?.sectionId || null);
   const [sectionPickerOpen, setSectionPickerOpen] = useState(false);
 
@@ -144,6 +149,7 @@ export default function FacultyStudentAttendanceScreen({ route }) {
             subtitle: [groupLabel, levelLabel].filter(Boolean).join(' • '),
             groupName: groupLabel,
             academicLevelName: levelLabel,
+            programName: s.programName || '',
             boardId: s.boardId || null,
             academicYearId: s.academicYearId || null,
             groupId: s.groupId || null,
@@ -166,7 +172,10 @@ export default function FacultyStudentAttendanceScreen({ route }) {
     if (route?.params?.sectionId) {
       setSelectedSectionId(Number(route.params.sectionId));
     }
-  }, [route?.params?.sectionId]);
+    if (route?.params?.initialTab) {
+      setViewTab(route.params.initialTab);
+    }
+  }, [route?.params?.sectionId, route?.params?.initialTab]);
 
   const loadAttendanceData = useCallback(async () => {
     if (!selectedSectionId) return;
@@ -317,6 +326,40 @@ export default function FacultyStudentAttendanceScreen({ route }) {
     }
   };
 
+  const handleExportDailySheet = async () => {
+    if (students.length === 0) return;
+    try {
+      const header = 'Roll No,Admission No,Student Name,Morning,Afternoon,Summary';
+      const rows = students.map((s) => {
+        const sum = getDailySummaryStatus(s.morningStatus, s.afternoonStatus);
+        return `${s.rollNo},"${s.admissionNo || ''}","${s.name}",${s.morningStatus || '--'},${s.afternoonStatus || '--'},"${sum.label}"`;
+      });
+      await Share.share({
+        title: `Attendance Sheet - ${attDate}`,
+        message: [`Section: ${selectedSectionObj?.label || '--'} | Date: ${attDate}`, header, ...rows].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Export Failed', err?.message || 'Unable to export daily sheet.');
+    }
+  };
+
+  const handleExportMonthlyReport = async () => {
+    if (filteredMonthly.length === 0) return;
+    try {
+      const header = 'Roll No,Student Name,Present,Absent,Half Day,Working Days,Percentage';
+      const rows = filteredMonthly.map(
+        (r) =>
+          `${r.rollNo},"${r.name}",${r.presentCount},${r.absentCount},${r.halfDayCount},${r.totalWorking},${r.attendancePct}%`
+      );
+      await Share.share({
+        title: `Monthly Attendance - ${monthLabel}`,
+        message: [`Section: ${selectedSectionObj?.label || '--'} | Month: ${monthLabel}`, header, ...rows].join('\n'),
+      });
+    } catch (err) {
+      Alert.alert('Export Failed', err?.message || 'Unable to export monthly report.');
+    }
+  };
+
   const groupOptions = useMemo(() => {
     const set = new Set(['All']);
     sections.forEach((s) => {
@@ -325,10 +368,38 @@ export default function FacultyStudentAttendanceScreen({ route }) {
     return Array.from(set);
   }, [sections]);
 
-  const filteredSections = useMemo(() => {
-    if (groupFilter === 'All') return sections;
-    return sections.filter((s) => s.groupName === groupFilter);
+  const levelOptions = useMemo(() => {
+    const set = new Set(['All']);
+    sections.forEach((s) => {
+      if ((groupFilter === 'All' || s.groupName === groupFilter) && s.academicLevelName) {
+        set.add(s.academicLevelName);
+      }
+    });
+    return Array.from(set);
   }, [sections, groupFilter]);
+
+  const programOptions = useMemo(() => {
+    const set = new Set(['All']);
+    sections.forEach((s) => {
+      if (
+        (groupFilter === 'All' || s.groupName === groupFilter) &&
+        (levelFilter === 'All' || s.academicLevelName === levelFilter) &&
+        s.programName
+      ) {
+        set.add(s.programName);
+      }
+    });
+    return Array.from(set);
+  }, [sections, groupFilter, levelFilter]);
+
+  const filteredSections = useMemo(() => {
+    return sections.filter((s) => {
+      if (groupFilter !== 'All' && s.groupName !== groupFilter) return false;
+      if (levelFilter !== 'All' && s.academicLevelName !== levelFilter) return false;
+      if (programFilter !== 'All' && s.programName !== programFilter) return false;
+      return true;
+    });
+  }, [sections, groupFilter, levelFilter, programFilter]);
 
   const stepMonth = (delta) => {
     const d = new Date(reportYear, reportMonth - 1 + delta, 1);
@@ -398,6 +469,8 @@ export default function FacultyStudentAttendanceScreen({ route }) {
                   style={[styles.groupChip, active && styles.groupChipActive]}
                   onPress={() => {
                     setGroupFilter(g);
+                    setLevelFilter('All');
+                    setProgramFilter('All');
                     if (g !== 'All') {
                       const firstMatch = sections.find((s) => s.groupName === g);
                       if (firstMatch) setSelectedSectionId(firstMatch.value);
@@ -406,6 +479,60 @@ export default function FacultyStudentAttendanceScreen({ route }) {
                 >
                   <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
                     {g}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+        {levelOptions.length > 1 && (
+          <View style={styles.groupFilterWrap}>
+            {levelOptions.map((lvl) => {
+              const active = levelFilter === lvl;
+              return (
+                <TouchableOpacity
+                  key={`lvl-${lvl}`}
+                  style={[styles.groupChip, active && styles.groupChipActive]}
+                  onPress={() => {
+                    setLevelFilter(lvl);
+                    setProgramFilter('All');
+                    const match = sections.find(
+                      (s) =>
+                        (groupFilter === 'All' || s.groupName === groupFilter) &&
+                        (lvl === 'All' || s.academicLevelName === lvl)
+                    );
+                    if (match) setSelectedSectionId(match.value);
+                  }}
+                >
+                  <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
+                    {lvl === 'All' ? 'All Levels' : lvl}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+        {programOptions.length > 1 && (
+          <View style={styles.groupFilterWrap}>
+            {programOptions.map((prg) => {
+              const active = programFilter === prg;
+              return (
+                <TouchableOpacity
+                  key={`prg-${prg}`}
+                  style={[styles.groupChip, active && styles.groupChipActive]}
+                  onPress={() => {
+                    setProgramFilter(prg);
+                    const match = sections.find(
+                      (s) =>
+                        (groupFilter === 'All' || s.groupName === groupFilter) &&
+                        (levelFilter === 'All' || s.academicLevelName === levelFilter) &&
+                        (prg === 'All' || s.programName === prg)
+                    );
+                    if (match) setSelectedSectionId(match.value);
+                  }}
+                >
+                  <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
+                    {prg === 'All' ? 'All Programs' : prg}
                   </Text>
                 </TouchableOpacity>
               );
@@ -431,8 +558,8 @@ export default function FacultyStudentAttendanceScreen({ route }) {
       {/* Segmented Sub-View Tabs */}
       <View style={styles.segmentWrap}>
         {[
-          { key: 'daily', label: 'Daily' },
-          { key: 'monthly', label: 'Monthly' },
+          { key: 'daily', label: 'Attendance (Daily)' },
+          { key: 'monthly', label: 'Monthly Report' },
           { key: 'defaulters', label: 'Defaulters' },
         ].map((t) => {
           const active = viewTab === t.key;
@@ -481,21 +608,43 @@ export default function FacultyStudentAttendanceScreen({ route }) {
 
             {/* Summary Strip */}
             <View style={styles.statsBar}>
-              <Badge text={`Full: ${dailyCounts.full}`} variant="success" />
-              <Badge text={`Half: ${dailyCounts.half}`} variant="warning" />
-              <Badge text={`Absent: ${dailyCounts.absent}`} variant="danger" />
-              <Badge text={`Total: ${dailyCounts.total}`} variant="neutral" />
+              <View style={[styles.statPill, { backgroundColor: colors.successLight }]}>
+                <Text style={[styles.statPillVal, { color: colors.success }]}>{dailyCounts.full}</Text>
+                <Text style={styles.statPillLbl}>Full</Text>
+              </View>
+              <View style={[styles.statPill, { backgroundColor: colors.warningLight }]}>
+                <Text style={[styles.statPillVal, { color: colors.warning }]}>{dailyCounts.half}</Text>
+                <Text style={styles.statPillLbl}>Half</Text>
+              </View>
+              <View style={[styles.statPill, { backgroundColor: colors.dangerLight }]}>
+                <Text style={[styles.statPillVal, { color: colors.danger }]}>{dailyCounts.absent}</Text>
+                <Text style={styles.statPillLbl}>Absent</Text>
+              </View>
+              <View style={[styles.statPill, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.statPillVal, { color: colors.primary }]}>{dailyCounts.total}</Text>
+                <Text style={styles.statPillLbl}>Total</Text>
+              </View>
             </View>
 
             {/* Quick Toolbar */}
             <Card style={styles.actionBar} padding={spacing.sm}>
               <View style={styles.actionRow}>
-                <Button
-                  title="Mark All Present"
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setMarkModalOpen(true)}
-                />
+                <View style={{ flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' }}>
+                  <Button
+                    title="Mark All Present"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setMarkModalOpen(true)}
+                  />
+                  {students.length > 0 ? (
+                    <Button
+                      title="Export Sheet"
+                      variant="secondary"
+                      size="sm"
+                      onPress={handleExportDailySheet}
+                    />
+                  ) : null}
+                </View>
                 <View style={styles.notifyRow}>
                   <Text style={styles.notifyLabel}>Notify Parents</Text>
                   <Switch
@@ -508,73 +657,81 @@ export default function FacultyStudentAttendanceScreen({ route }) {
               </View>
             </Card>
 
-            {/* Student Cards */}
-            {students.map((s) => {
-              const sum = getDailySummaryStatus(s.morningStatus, s.afternoonStatus);
-              return (
-                <Card key={s.studentId} style={styles.studentCard} padding={spacing.md}>
-                  <View style={styles.studentTop}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.studentName}>
-                        {s.rollNo}. {s.name}
-                      </Text>
-                      <Text style={styles.studentSub}>{s.admissionNo}</Text>
-                    </View>
-                    <Badge text={sum.label} variant={sum.variant} />
-                  </View>
+            {/* Unified Student Roll Call Card */}
+            <Card padding={spacing.md}>
+              <Text style={styles.listCardTitle}>Student Roll Call ({students.length})</Text>
+              {students.length === 0 ? (
+                <Text style={styles.studentSub}>Select a section above to load students.</Text>
+              ) : (
+                students.map((s, idx) => {
+                  const sum = getDailySummaryStatus(s.morningStatus, s.afternoonStatus);
+                  const isLast = idx === students.length - 1;
+                  return (
+                    <View key={s.studentId} style={[styles.studentRow, !isLast && styles.rowDivider]}>
+                      <View style={styles.studentTop}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.studentName}>
+                            {s.rollNo}. {s.name}
+                          </Text>
+                          <Text style={styles.studentSub}>{s.admissionNo}</Text>
+                        </View>
+                        <Badge text={sum.label} variant={sum.variant} />
+                      </View>
 
-                  <View style={styles.sessionRow}>
-                    <View style={styles.sessionGroup}>
-                      <Text style={styles.sessionLabel}>Morning</Text>
-                      <View style={styles.paWrap}>
-                        {['Present', 'Absent'].map((st) => {
-                          const active = s.morningStatus === st;
-                          const isP = st === 'Present';
-                          return (
-                            <TouchableOpacity
-                              key={st}
-                              style={[
-                                styles.paBtn,
-                                active && (isP ? styles.paPresentActive : styles.paAbsentActive),
-                              ]}
-                              onPress={() => toggleSession(s.studentId, 'morning', st)}
-                            >
-                              <Text style={[styles.paText, active && styles.paTextActive]}>
-                                {st[0]}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
+                      <View style={styles.sessionRow}>
+                        <View style={styles.sessionGroup}>
+                          <Text style={styles.sessionLabel}>Morning</Text>
+                          <View style={styles.paWrap}>
+                            {['Present', 'Absent'].map((st) => {
+                              const active = s.morningStatus === st;
+                              const isP = st === 'Present';
+                              return (
+                                <TouchableOpacity
+                                  key={st}
+                                  style={[
+                                    styles.paBtn,
+                                    active && (isP ? styles.paPresentActive : styles.paAbsentActive),
+                                  ]}
+                                  onPress={() => toggleSession(s.studentId, 'morning', st)}
+                                >
+                                  <Text style={[styles.paText, active && styles.paTextActive]}>
+                                    {st[0]}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+
+                        <View style={styles.sessionGroup}>
+                          <Text style={styles.sessionLabel}>Afternoon</Text>
+                          <View style={styles.paWrap}>
+                            {['Present', 'Absent'].map((st) => {
+                              const active = s.afternoonStatus === st;
+                              const isP = st === 'Present';
+                              return (
+                                <TouchableOpacity
+                                  key={st}
+                                  style={[
+                                    styles.paBtn,
+                                    active && (isP ? styles.paPresentActive : styles.paAbsentActive),
+                                  ]}
+                                  onPress={() => toggleSession(s.studentId, 'afternoon', st)}
+                                >
+                                  <Text style={[styles.paText, active && styles.paTextActive]}>
+                                    {st[0]}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
                       </View>
                     </View>
-
-                    <View style={styles.sessionGroup}>
-                      <Text style={styles.sessionLabel}>Afternoon</Text>
-                      <View style={styles.paWrap}>
-                        {['Present', 'Absent'].map((st) => {
-                          const active = s.afternoonStatus === st;
-                          const isP = st === 'Present';
-                          return (
-                            <TouchableOpacity
-                              key={st}
-                              style={[
-                                styles.paBtn,
-                                active && (isP ? styles.paPresentActive : styles.paAbsentActive),
-                              ]}
-                              onPress={() => toggleSession(s.studentId, 'afternoon', st)}
-                            >
-                              <Text style={[styles.paText, active && styles.paTextActive]}>
-                                {st[0]}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  </View>
-                </Card>
-              );
-            })}
+                  );
+                })
+              )}
+            </Card>
           </>
         )}
 
@@ -606,37 +763,57 @@ export default function FacultyStudentAttendanceScreen({ route }) {
                 style={styles.searchInput}
               />
             </View>
-            <Text style={styles.hintText}>Tap any student card to view their 30-day calendar.</Text>
+            <Card padding={spacing.md}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, marginBottom: 4 }}>
+                <Text style={[styles.listCardTitle, { flex: 1, marginBottom: 0 }]}>
+                  Monthly Attendance ({filteredMonthly.length})
+                </Text>
+                {filteredMonthly.length > 0 ? (
+                  <Button
+                    title="Export Report"
+                    variant="outline"
+                    size="sm"
+                    onPress={handleExportMonthlyReport}
+                  />
+                ) : null}
+              </View>
+              <Text style={styles.hintText}>Tap any student row to view their 30-day calendar.</Text>
 
-            {filteredMonthly.map((r) => {
-              const pct = Number(r.attendancePct || 0);
-              const badge =
-                pct >= 75
-                  ? { text: `${pct}% Eligible`, variant: 'success' }
-                  : pct >= 65
-                  ? { text: `${pct}% Condonation`, variant: 'warning' }
-                  : { text: `${pct}% Detained`, variant: 'danger' };
-              return (
-                <Card
-                  key={r.studentId}
-                  style={styles.studentCard}
-                  padding={spacing.md}
-                  onPress={() => setCalendarStudent(r)}
-                >
-                  <View style={styles.studentTop}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.studentName}>
-                        {r.rollNo}. {r.name}
-                      </Text>
-                      <Text style={styles.studentSub}>
-                        P: {r.presentCount} • A: {r.absentCount} • HD: {r.halfDayCount}
-                      </Text>
-                    </View>
-                    <Badge text={badge.text} variant={badge.variant} />
-                  </View>
-                </Card>
-              );
-            })}
+              {filteredMonthly.length === 0 ? (
+                <Text style={styles.studentSub}>No monthly attendance records found.</Text>
+              ) : (
+                filteredMonthly.map((r, idx) => {
+                  const pct = Number(r.attendancePct || 0);
+                  const badge =
+                    pct >= 75
+                      ? { text: `${pct}% Eligible`, variant: 'success' }
+                      : pct >= 65
+                      ? { text: `${pct}% Condonation`, variant: 'warning' }
+                      : { text: `${pct}% Detained`, variant: 'danger' };
+                  const isLast = idx === filteredMonthly.length - 1;
+                  return (
+                    <TouchableOpacity
+                      key={r.studentId}
+                      style={[styles.studentRow, !isLast && styles.rowDivider]}
+                      activeOpacity={0.75}
+                      onPress={() => setCalendarStudent(r)}
+                    >
+                      <View style={styles.studentTop}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.studentName}>
+                            {r.rollNo}. {r.name}
+                          </Text>
+                          <Text style={styles.studentSub}>
+                            P: {r.presentCount} • A: {r.absentCount} • HD: {r.halfDayCount}
+                          </Text>
+                        </View>
+                        <Badge text={badge.text} variant={badge.variant} />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </Card>
           </>
         )}
 
@@ -659,40 +836,46 @@ export default function FacultyStudentAttendanceScreen({ route }) {
               })}
             </View>
 
-            {filteredDefaulters.length === 0 ? (
-              <Card padding={spacing.lg} style={{ alignItems: 'center' }}>
-                <Ionicons name="checkmark-circle-outline" size={32} color={colors.success} />
-                <Text style={[styles.studentName, { marginTop: spacing.xs }]}>
-                  No Defaulters Below {threshold}%
-                </Text>
-              </Card>
-            ) : (
-              filteredDefaulters.map((d) => {
-                const shortage = (threshold - Number(d.attendancePct || 0)).toFixed(1);
-                return (
-                  <Card key={d.studentId} style={styles.studentCard} padding={spacing.md}>
-                    <View style={styles.studentTop}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.studentName}>
-                          {d.rollNo}. {d.name}
-                        </Text>
-                        <Text style={styles.studentSub}>
-                          Attended: {d.classesAttended} / {d.totalClasses} • Shortage: {shortage}%
-                        </Text>
+            <Card padding={spacing.md}>
+              <Text style={styles.listCardTitle}>
+                Defaulters Below {threshold}% ({filteredDefaulters.length})
+              </Text>
+              {filteredDefaulters.length === 0 ? (
+                <View style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
+                  <Ionicons name="checkmark-circle-outline" size={32} color={colors.success} />
+                  <Text style={[styles.studentName, { marginTop: spacing.xs }]}>
+                    No Defaulters Below {threshold}%
+                  </Text>
+                </View>
+              ) : (
+                filteredDefaulters.map((d, idx) => {
+                  const shortage = (threshold - Number(d.attendancePct || 0)).toFixed(1);
+                  const isLast = idx === filteredDefaulters.length - 1;
+                  return (
+                    <View key={d.studentId} style={[styles.studentRow, !isLast && styles.rowDivider]}>
+                      <View style={styles.studentTop}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.studentName}>
+                            {d.rollNo}. {d.name}
+                          </Text>
+                          <Text style={styles.studentSub}>
+                            Attended: {d.classesAttended} / {d.totalClasses} • Shortage: {shortage}%
+                          </Text>
+                        </View>
+                        <Badge text={`${d.attendancePct}%`} variant="danger" />
                       </View>
-                      <Badge text={`${d.attendancePct}%`} variant="danger" />
+                      <Button
+                        title="Send Shortage Notice"
+                        variant="outline"
+                        size="sm"
+                        style={{ marginTop: spacing.sm }}
+                        onPress={() => handleSendDefaulterNotice(d)}
+                      />
                     </View>
-                    <Button
-                      title="Send Shortage Notice"
-                      variant="outline"
-                      size="sm"
-                      style={{ marginTop: spacing.sm }}
-                      onPress={() => handleSendDefaulterNotice(d)}
-                    />
-                  </Card>
-                );
-              })
-            )}
+                  );
+                })
+              )}
+            </Card>
           </>
         )}
       </ScrollView>
@@ -814,19 +997,40 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing.md,
-    paddingBottom: 90,
+    paddingBottom: 112,
   },
   statsBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs + 2,
+    justifyContent: 'space-between',
+    gap: spacing.xs,
     marginBottom: spacing.sm,
+  },
+  statPill: {
+    flex: 1,
+    minWidth: '22%',
+    borderRadius: borderRadius.md,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  statPillVal: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  statPillLbl: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginTop: 1,
   },
   actionBar: {
     marginBottom: spacing.sm,
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
@@ -841,8 +1045,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.text,
   },
-  studentCard: {
-    marginBottom: spacing.xs + 2,
+  listCardTitle: {
+    ...typography.title,
+    fontSize: 16,
+    marginBottom: spacing.xs,
+  },
+  studentRow: {
+    paddingVertical: spacing.sm + 2,
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   studentTop: {
     flexDirection: 'row',
@@ -862,7 +1075,9 @@ const styles = StyleSheet.create({
   },
   sessionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    gap: spacing.sm,
     marginTop: spacing.sm,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
@@ -962,9 +1177,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: colors.card,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    elevation: 6,
   },
   modalBackdrop: {
     flex: 1,
