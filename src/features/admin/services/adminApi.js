@@ -23,55 +23,120 @@ async function combine(sections) {
 }
 
 export const adminApi = {
-  dashboard: () => combine([
-    ['summary', () => get('v1/dashboard/summary')], ['recentActivity', () => get('v1/dashboard/recent-activity', { pageSize: 5 })],
+  dashboard: (scope = {}) => combine([
+    ['summary', () => get('v1/dashboard/summary', scope)], ['recentActivity', () => get('v1/dashboard/recent-activity', { ...scope, pageSize: 5 })],
   ]),
-  students: () => get('v1/students'),
-  admissions: () => get('v1/student-admissions'),
-  staff: () => get('v1/staff'),
-  fees: () => combine([
-    ['structures', () => get('v1/fees/structures')], ['collection', () => get('v1/fees/collection')], ['due', () => get('v1/fees/due')],
+  students: (scope = {}) => get('v1/students', scope),
+  admissions: (scope = {}) => get('v1/student-admissions', scope),
+  staff: (scope = {}) => get('v1/staff', scope),
+  fees: (scope = {}) => combine([
+    ['structures', () => get('v1/fees/structures', scope)], ['collection', () => get('v1/fees/collection', scope)], ['due', () => get('v1/fees/due', scope)],
   ]),
-  academics: () => combine([
-    ['levels', () => get('v1/academic-levels')], ['groups', () => get('v1/groups')],
+  academics: (scope = {}) => combine([
+    ['levels', () => get('v1/academic-levels', scope)], ['groups', () => get('v1/groups', scope)],
   ]),
-  syllabus: () => get('v1/syllabus'),
-  groups: () => get('v1/groups'),
-  subjects: () => get('v1/subjects'),
-  sections: () => get('v1/Sections'),
-  timetable: () => get('v1/timetable'),
-  calendar: () => get('v1/academic-calendar'),
-  holidays: () => get('v1/holidays'),
-  inventory: () => combine([
-    ['items', () => get('v1/inventory/items', { includeInactive: true })], ['categories', () => get('v1/inventory/categories', { includeInactive: true })],
-    ['suppliers', () => get('v1/inventory/suppliers', { includeInactive: true })], ['dashboard', () => get('v1/inventory/dashboard')],
+  syllabus: (scope = {}) => get('v1/syllabus', scope),
+  boards: () => get('v1/boards'),
+  programs: () => get('v1/programs'),
+  academicLevels: (scope = {}) => get('v1/academic-levels', scope),
+  groups: async (boardId) => {
+    if (!boardId) return [];
+    const data = await get('v1/groups', { boardId });
+    const source = Array.isArray(data) ? data : data?.items || data?.Items || data?.records || data?.Records || [];
+    const matchesBoard = row => {
+      const rowBoardId = row?.boardId ?? row?.BoardId;
+      return rowBoardId != null && String(rowBoardId) === String(boardId);
+    };
+    return Array.isArray(source) ? source.filter(matchesBoard) : data;
+  },
+  subjects: (scope = {}) => get('v1/subjects', scope),
+  sections: (scope = {}) => get('v1/Sections', scope),
+  timetable: (scope = {}) => get('v1/timetable', scope),
+  calendar: (scope = {}) => get('v1/academic-calendar', scope),
+  holidays: (scope = {}) => get('v1/holidays', scope),
+  inventory: (scope = {}) => combine([
+    ['items', () => get('v1/inventory/items', { ...scope, includeInactive: true })], ['categories', () => get('v1/inventory/categories', { ...scope, includeInactive: true })],
+    ['suppliers', () => get('v1/inventory/suppliers', { ...scope, includeInactive: true })], ['dashboard', () => get('v1/inventory/dashboard', scope)],
   ]),
-  sectionAllocation: () => get('v1/students'),
-  attendance: () => get('v1/attendance/admin/students'),
-  promotion: () => combine([
-    ['eligible', () => get('v1/promotions/eligible')], ['history', () => get('v1/promotions/history')],
+  sectionAllocation: (scope = {}) => get('v1/students', scope),
+  attendance: (scope = {}) => get('v1/attendance/admin/students', scope),
+  promotion: (scope = {}) => combine([
+    ['eligible', () => get('v1/promotions/eligible', scope)], ['history', () => get('v1/promotions/history', scope)],
   ]),
-  transport: () => get('v1/transport/dashboard'),
-  departments: () => combine([
-    ['departments', () => get('v1/departments')], ['designations', () => get('v1/designations')],
+  transport: (scope = {}) => get('v1/transport/dashboard', scope),
+  departments: (scope = {}) => combine([
+    ['departments', () => get('v1/departments', scope)], ['designations', () => get('v1/designations', scope)],
   ]),
-  staffAttendance: () => get('v1/staff-attendance/load'),
-  staffLeave: () => combine([
-    ['categories', () => get('v1/leave-categories')], ['requests', () => get('v1/staff-attendance/leave/history')],
+  staffAttendance: (scope = {}) => get('v1/staff-attendance/load', scope),
+  staffLeave: (scope = {}) => combine([
+    ['categories', () => get('v1/leave-categories', scope)], ['requests', () => get('v1/staff-attendance/leave/history', scope)],
   ]),
-  reimbursements: () => get('v1/reimbursements'),
-  examinations: () => get('v1/examinations'),
-  marks: () => get('v1/results'),
-  results: () => get('v1/results/published'),
-  payroll: () => combine([
-    ['summary', () => get('v1/Payroll/summary')], ['payslips', () => get('v1/Payroll/payslips')],
+  reimbursements: (scope = {}) => get('v1/reimbursements', scope),
+  examinations: (scope = {}) => get('v1/examinations', scope),
+  marks: (scope = {}) => get('v1/results', scope),
+  results: (scope = {}) => get('v1/results/published', scope),
+  payroll: (scope = {}) => combine([
+    ['summary', () => get('v1/Payroll/summary', scope)], ['payslips', () => get('v1/Payroll/payslips', scope)],
   ]),
-  certificates: () => get('certificates'),
-  reports: () => get('reports/dashboard'),
-  hostel: () => get('v1/hostel/dashboard'),
-  canteen: () => get('v1/canteen-dashboard/summary'),
+  certificates: (scope = {}) => get('certificates', scope),
+  reports: (scope = {}) => get('reports/dashboard', scope),
+  hostel: (scope = {}) => get('v1/hostel/dashboard', scope),
+  canteen: (scope = {}) => get('v1/canteen-dashboard/summary', scope),
   settings: () => combine([
     ['academicYears', () => get('v1/academic-years')], ['boards', () => get('v1/boards')],
     ['campuses', () => get('v1/campuses')], ['roles', () => get('v1/roles')],
   ]),
+  async saveRecord(route, payload, record, section) {
+    const entity = String(section || '').toLowerCase();
+    const configurations = {
+      admingroups: ['v1/groups', 'groupId', 'id'],
+      adminsubjects: ['v1/subjects', 'subjectId', 'id'],
+      adminsections: ['v1/Sections', 'sectionId', 'id'],
+      admincalendar: ['v1/academic-calendar', 'calendarId', 'id'],
+      adminholidays: ['v1/holidays', 'holidayId', 'id'],
+      admindepartments: entity.includes('designation') ? ['v1/designations', 'designationId', 'id'] : ['v1/departments', 'departmentId', 'id'],
+      adminexaminations: ['v1/examinations', 'examinationId', 'id'],
+      adminadmissions: ['v1/student-admissions', 'admissionId', 'id'],
+    };
+    const config = configurations[String(route).toLowerCase()];
+    if (!config) throw new Error('This module does not support mobile create or edit yet.');
+    const id = record && (record[config[1]] ?? record[config[2]] ?? record.Id ?? record.ID);
+    const body = { ...payload };
+    if (String(route).toLowerCase() === 'admingroups') {
+      body.boardId = Number(body.boardId);
+      body.programIds = String(body.programIds || '').split(',').map(value => Number(value.trim())).filter(Number.isFinite);
+      body.isActive = String(body.isActive).toLowerCase() !== 'false';
+    }
+    const response = id
+      ? await apiClient.put(`${config[0]}/${encodeURIComponent(id)}`, body)
+      : await apiClient.post(config[0], body);
+    return unwrapApiData(response.data);
+  },
+  async deleteRecord(route, record, section) {
+    const entity = String(section || '').toLowerCase();
+    const configurations = {
+      admingroups: ['v1/groups', 'groupId', 'id'],
+      adminsubjects: ['v1/subjects', 'subjectId', 'id'],
+      adminsections: ['v1/Sections', 'sectionId', 'id'],
+      admincalendar: ['v1/academic-calendar', 'calendarId', 'id'],
+      adminholidays: ['v1/holidays', 'holidayId', 'id'],
+      admindepartments: entity.includes('designation') ? ['v1/designations', 'designationId', 'id'] : ['v1/departments', 'departmentId', 'id'],
+      adminexaminations: ['v1/examinations', 'examinationId', 'id'],
+    };
+    const config = configurations[String(route).toLowerCase()];
+    if (!config) throw new Error('Delete is not available for this module in mobile yet.');
+    const id = record?.[config[1]] ?? record?.[config[2]] ?? record?.Id ?? record?.ID;
+    if (id == null) throw new Error('This record is missing its identifier.');
+    await apiClient.delete(`${config[0]}/${encodeURIComponent(id)}`);
+  },
+  async admissionAction(record, action, details = {}) {
+    const id = record?.admissionId ?? record?.id ?? record?.Id;
+    if (id == null) throw new Error('This admission is missing its identifier.');
+    const endpoint = action === 'approve' ? 'approve-request' : 'reject-request';
+    const payload = action === 'approve'
+      ? { remarks: details.remarks || '' }
+      : { rejectionReason: details.rejectionReason || '', remarks: details.remarks || '' };
+    const response = await apiClient.post(`v1/student-admissions/${encodeURIComponent(id)}/${endpoint}`, payload);
+    return unwrapApiData(response.data);
+  },
 };
