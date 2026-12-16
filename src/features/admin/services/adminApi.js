@@ -22,6 +22,17 @@ async function combine(sections) {
   return { ...data, errors };
 }
 
+function standardizeGroupCode(rawCode, rawName = '') {
+  const base = String(rawCode || '').trim() || String(rawName || '').trim();
+  const normalized = base.toUpperCase().replace(/[\s_]+/g, '-').replace(/[^A-Z0-9-]+/g, '').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+  if (!normalized) return '';
+  const separated = normalized.match(/^([A-Z0-9]+(?:-[A-Z0-9]+)*)-(\d+)$/);
+  if (separated) return `${separated[1]}-${parseInt(separated[2], 10) || 1}`;
+  const attached = normalized.match(/^([A-Z0-9-]*?[A-Z])(\d+)$/);
+  if (attached) return `${attached[1]}-${parseInt(attached[2], 10) || 1}`;
+  return `${normalized}-1`;
+}
+
 export const adminApi = {
   dashboard: (scope = {}) => combine([
     ['summary', () => get('v1/dashboard/summary', scope)], ['recentActivity', () => get('v1/dashboard/recent-activity', { ...scope, pageSize: 5 })],
@@ -38,6 +49,16 @@ export const adminApi = {
   syllabus: (scope = {}) => get('v1/syllabus', scope),
   boards: () => get('v1/boards'),
   programs: () => get('v1/programs'),
+  async createProgram(programName, isActive = true) {
+    try {
+      const response = await apiClient.post('v1/programs', { programName, isActive });
+      return unwrapApiData(response.data);
+    } catch (error) {
+      const status = error.response?.status ? `HTTP ${error.response.status}` : 'No response from server';
+      throw new Error(`v1/programs (${status}): ${error.response?.data?.message || error.response?.data?.Message || error.message || 'Request failed'}`);
+    }
+  },
+  groupById: id => get(`v1/groups/${encodeURIComponent(id)}`),
   academicLevels: (scope = {}) => get('v1/academic-levels', scope),
   groups: async (boardId) => {
     if (!boardId) return [];
@@ -104,6 +125,9 @@ export const adminApi = {
     const body = { ...payload };
     if (String(route).toLowerCase() === 'admingroups') {
       body.boardId = Number(body.boardId);
+      body.groupName = String(body.groupName || '').trim();
+      body.groupCode = standardizeGroupCode(body.groupCode, body.groupName);
+      body.description = String(body.description || '').trim() || null;
       body.programIds = String(body.programIds || '').split(',').map(value => Number(value.trim())).filter(Number.isFinite);
       body.isActive = String(body.isActive).toLowerCase() !== 'false';
     }
